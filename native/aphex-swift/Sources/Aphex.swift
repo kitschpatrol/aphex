@@ -206,6 +206,24 @@ struct Export: ParsableCommand {
     @Flag(help: "Keep location metadata in rendered photos (requires --format)")
     var includeLocation = false
 
+    @Flag(
+        help: ArgumentHelp(
+            "Keep the transparency of rendered photos (requires --format png or tiff)",
+            discussion:
+                "Photos.app flattens transparent photos onto white when it exports them. This renders such photos twice, so it is slower."
+        )
+    )
+    var preserveAlpha = false
+
+    @Option(
+        help: ArgumentHelp(
+            "Flatten the transparency of rendered photos onto this color instead of white, as six hexadecimal digits like ff8800 (requires --format)",
+            discussion:
+                "The color goes underneath after the edits are applied, so it comes out exactly as given. This renders such photos twice, so it is slower."
+        )
+    )
+    var background: BackgroundColor?
+
     @Argument(
         help:
             "Photo or album identifiers (UUIDs, filenames, album names, or photo paths)"
@@ -216,7 +234,8 @@ struct Export: ParsableCommand {
         guard let format else {
             let renderOnlyOptionUsed =
                 quality != nil || bitDepth != nil || colorProfile != nil || maxWidth != nil
-                || maxHeight != nil || includeMetadata || includeLocation
+                || maxHeight != nil || includeMetadata || includeLocation || preserveAlpha
+                || background != nil
             if renderOnlyOptionUsed {
                 throw ValidationError("Rendering options require --format")
             }
@@ -242,6 +261,12 @@ struct Export: ParsableCommand {
                 throw ValidationError("--bit-depth must be 8 or 16")
             }
         }
+        if preserveAlpha, format != .png, format != .tiff {
+            throw ValidationError("--preserve-alpha requires --format png or tiff")
+        }
+        if preserveAlpha, background != nil {
+            throw ValidationError("--preserve-alpha can't be combined with --background")
+        }
         if let maxWidth, maxWidth < 1 {
             throw ValidationError("--max-width must be at least 1")
         }
@@ -264,7 +289,9 @@ struct Export: ParsableCommand {
             maxWidth: maxWidth,
             maxHeight: maxHeight,
             includeMetadata: includeMetadata,
-            includeLocation: includeLocation
+            includeLocation: includeLocation,
+            preserveAlpha: preserveAlpha,
+            background: background
         )
     }
 
