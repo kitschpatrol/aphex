@@ -134,12 +134,10 @@ export async function exportPhotos(
 	// Syncing
 	let syncResult: SyncResult | undefined
 	if (syncOptions !== 'disabled') {
-		syncResult = await getSyncPlanForImages(
-			photoInfos,
-			resolvedDestinationDirectory,
-			syncOptions,
-			resolvedOptions,
-		)
+		syncResult = await getSyncPlanForImages(photoInfos, resolvedDestinationDirectory, {
+			exportOptions: resolvedOptions,
+			options: syncOptions,
+		})
 
 		// Execute sync deletions...
 		await Promise.all(syncResult.toDelete.map(async (file) => fse.rm(file, { force: true })))
@@ -295,8 +293,7 @@ export async function exportPhotos(
 		const metadataResults = await manageMetadataBatch(
 			targetPhotos.map((exportResult) => exportResult.photoInfo),
 			targetPhotos.map((exportResult) => exportResult.path),
-			metadataOptions,
-			resolvedOptions,
+			{ exportOptions: resolvedOptions, options: metadataOptions },
 		)
 
 		// Update export results with the exported paths
