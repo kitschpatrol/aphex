@@ -48,7 +48,8 @@
 		"clean-deep": "shx rm -f pnpm-lock.yaml && git clean -fdX",
 		"fix": "pnpm build && ksc fix && mdat ./native/aphex-swift/readme.md",
 		"lint": "pnpm build && ksc lint && mdat check ./native/aphex-swift/readme.md",
-		"release": "bumpp --commit 'Release: %s' --all --execute 'chagent' && pnpm build && pnpm publish --otp $(op item get npm --otp) && brewpub --tap kitschpatrol/tap",
+		"notarize": "./native/aphex-swift/notarize.sh",
+		"release": "bumpp --commit 'Release: %s' --all --execute 'chagent' && pnpm build && pnpm notarize && pnpm publish --otp $(op item get npm --otp) && brewpub --tap kitschpatrol/tap",
 		"test": "vitest run",
 		"test:coverage": "vitest run --coverage"
 	},

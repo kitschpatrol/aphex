@@ -331,6 +331,18 @@ Also, this library bundles a bunch of generically useful image processing functi
 
 [kitschpatrol](https://github.com/kitschpatrol)
 
+### Releasing
+
+`pnpm release` bumps the version, updates the changelog, builds and signs the `aphex-swift` binary, notarizes it with Apple, and then publishes to npm and Homebrew. The notarization step (`pnpm notarize`) reads its credentials from a Keychain profile named `notarytool`.
+
+To save notarization credentials in that Keychain profile:
+
+```sh
+xcrun notarytool store-credentials notarytool --apple-id <apple-id-email> --team-id <team-id>
+```
+
+With the Apple ID and team ID supplied, `notarytool` prompts securely for the app-specific password.
+
 ## Acknowledgments
 
 Thank you to [Rhet Turnbull](https://github.com/RhetTbull) for creating [osxphotos](https://github.com/RhetTbull/osxphotos), which informed some of the export pipelines in this library.
