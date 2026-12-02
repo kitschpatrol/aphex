@@ -180,7 +180,7 @@ struct Export: ParsableCommand {
         help: ArgumentHelp(
             "Re-render photos with their edits at full quality and save them in this format, like File > Export in Photos.app",
             discussion:
-                "Without this option the image file already stored in the library is copied as is, which for edited photos is a compressed JPEG. Rendering uses private Photos APIs."
+                "Without this option the image file already stored in the library is copied as is, which for edited photos is a compressed JPEG or HEIC. Rendering uses private Photos APIs."
         )
     )
     var format: RenderFormat?

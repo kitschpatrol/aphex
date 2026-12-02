@@ -6,10 +6,10 @@ import Photos
 
 // Re-renders a photo's edits at full quality, the way Photos.app does for File > Export.
 //
-// Public PhotoKit only ever hands back the JPEG that Photos stored when the edit was saved. The
-// Photos.app export sheet instead rebuilds the edit ("composition") from the original image plus the
-// adjustment data and renders it again. This file reproduces that path with the same private
-// classes Photos.app uses (see `IPXAssetRenderingExporter` in the Photos binary):
+// Public PhotoKit only ever hands back the compressed image that Photos stored when the edit was
+// saved. The Photos.app export sheet instead rebuilds the edit ("composition") from the original
+// image plus the adjustment data and renders it again. This file reproduces that path with the
+// same private classes Photos.app uses (see `IPXAssetRenderingExporter` in the Photos binary):
 //
 //   1. `PHAsset.requestContentEditingInput` for the original image and its adjustment data.
 //   2. `PESerializationUtility` (PhotosUIEdit) to turn that into a `NUComposition`.
@@ -549,6 +549,7 @@ private struct LibraryMetadata: @unchecked Sendable {
       }
     }
 
+    // Photos.app also writes the names of the people it recognized in the photo, left out here
     if includeDescriptions {
       let title = asset.privateValue(forKeyPath: "descriptionProperties.title") as? NSString
       let caption =
