@@ -95,7 +95,8 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 
 					if photoKind is "TIFF" then
 						tell checkbox "16 Bit"
-							if (value as boolean) is not (tiffBitDepth is 16) then
+							-- Arguments arrive as text, so compare as a number
+							if (value as boolean) is not ((tiffBitDepth as integer) is 16) then
 								click
 							end if
 						end tell
