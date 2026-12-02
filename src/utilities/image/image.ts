@@ -44,14 +44,17 @@ export async function getImageDimensions(imagePath: string): Promise<{
 	return { width, height }
 }
 
+const RAW_MIME_TYPES = new Set<ImageMimeType>(['arw', 'cr2', 'cr3', 'crw', 'dng', 'nef', 'pef'])
+
 /**
  * Check if an image has an alpha channel
  */
 export async function hasAlpha(imagePath: string): Promise<boolean> {
 	const mime = lookupImageMimeType(imagePath, true)
 
-	// Fast path, jpegs are never transparent
-	if (mime === 'jpeg') {
+	// Fast path, jpegs and camera raw files are never transparent. Raw files also
+	// can't be inspected below unless ImageMagick has a raw delegate installed.
+	if (mime === 'jpeg' || RAW_MIME_TYPES.has(mime)) {
 		return false
 	}
 

@@ -113,8 +113,7 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 		webp: 'swift-photokit',
 	},
 	// Neither swift-render nor photos-gui preserve alpha channels, so we always
-	// need to use the file from the library
-	// TODO what about raw formats?
+	// need to use the file from the library. (Raw formats never have alpha.)
 	engineOriginalAlpha: 'swift-photokit',
 	fileNameAppendUuidFragment: false,
 	fileNameNormalizeExtensions: true,
