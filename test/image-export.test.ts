@@ -23,6 +23,19 @@ describe('export via generic abstraction', () => {
 	)
 })
 
+describe('export engine selection', () => {
+	tempDirectoryFixture(
+		'renders edited photos by default',
+		{ timeout: 60_000 },
+		async ({ tempDirectory }) => {
+			const uuid = await getSamplePhotoUuid(true)
+			const result = await exportApplePhoto(uuid, tempDirectory)
+			expect(result.exportEngine).toBe('swift-render')
+			expect(result.path.endsWith('.png')).toBe(true)
+		},
+	)
+})
+
 describe('export and process', () => {
 	tempDirectoryFixture(
 		'exports a specific photo using generic export abstraction without processing',

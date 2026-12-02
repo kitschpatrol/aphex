@@ -6,6 +6,7 @@ import path from 'node:path'
 import type { AlbumInfo, PhotoInfo } from '../aphex-swift/cli-bridge'
 import type { ImageMimeType } from '../utilities/image/mime'
 import type { ExportViaAppleScriptGuiOptions } from './engines/applescript-gui'
+import type { ExportViaSwiftRenderOptions } from './engines/swift-render'
 import { resolveIdentifiers, resolvePhotoIdentifier } from '../aphex-swift/identifiers'
 import { mergeDefaults } from '../utilities/defaults'
 import { ensureDirectoryExists, normalizeExtension } from '../utilities/file'
@@ -17,8 +18,10 @@ import { exportViaAppleScript } from './engines/applescript'
 import { exportViaAppleScriptGui } from './engines/applescript-gui'
 import { exportViaFileSystem } from './engines/file-system'
 import { exportViaSwiftPhotoKit } from './engines/swift-photokit'
+import { exportViaSwiftRender } from './engines/swift-render'
 
-export type ExportEngine = 'applescript' | 'file-system' | 'photos-gui' | 'swift-photokit'
+export type ExportEngine =
+	'applescript' | 'file-system' | 'photos-gui' | 'swift-photokit' | 'swift-render'
 export type ExportEngineOptions = ExportEngine | Partial<Record<ImageMimeType, ExportEngine>>
 
 export type ExportApplePhotoOptions = {
@@ -37,6 +40,11 @@ export type ExportApplePhotoOptions = {
 	fileNameNormalizeExtensions: boolean
 	fileNamePrecedence: FileNameOptions[]
 	fileNameSluggify: boolean
+	/**
+	 * Options for the `swift-render` engine, which re-renders photos and their
+	 * edits at full quality without automating the Photos.app GUI.
+	 */
+	swiftRenderOptions: ExportViaSwiftRenderOptions
 }
 
 export type ExportApplePhotoResult = {
@@ -63,49 +71,67 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 		tiffBitDepth: 8,
 	},
 	// If a single engine is passed, it's used for all cases regardless of the
-	// '.[].path'` to find all original image formats in your library.
-	engineEdited: 'photos-gui',
-	// Photos-gui does not preserve alpha channels, so we need to always use osxphotos
+	// image's format.
+	//
+	// Edited photos are re-rendered from the original image and the edits, since
+	// the edited file Photos.app keeps in the library is a compressed JPEG or
+	// HEIC.
+	// Swift-render produces the same pixels as photos-gui, without the GUI.
+	engineEdited: 'swift-render',
+	// Neither swift-render nor photos-gui preserve alpha channels, so we always
+	// need to use the file from the library
 	engineEditedAlpha: 'swift-photokit',
 	// This is tricky but important:
 	// If an object mapping file formats to engines is passed, the image source
 	// is lossless, and likely to end up as a PNG, then we can pass that to
-	// photos-gui instead to take care of resizing and color profile assignment
+	// swift-render instead to take care of resizing and color profile assignment
 	// during export instead of processing, possibly saving quality. (But note
 	// that the resulting PNG might be bigger than the original.)
 	//
 	// For compressed formats like JPEG, we want to keep them in that format,
-	// which means osxphotos is preferred in case there's a chance that they
+	// which means swift-photokit is preferred in case there's a chance that they
 	// won't need further processing.
 	//
 	// If an original image is found that doesn't match these mime types, it
-	// will trigger an error. Run `osxphotos query --only-photos --json | jq
-	// In those cases...
+	// will trigger an error.
 	engineOriginal: {
-		arw: 'photos-gui',
+		arw: 'swift-render',
 		avif: 'swift-photokit',
-		cr2: 'photos-gui',
-		cr3: 'photos-gui',
-		crw: 'photos-gui',
-		dng: 'photos-gui',
+		cr2: 'swift-render',
+		cr3: 'swift-render',
+		crw: 'swift-render',
+		dng: 'swift-render',
 		gif: 'swift-photokit',
 		heic: 'swift-photokit',
 		heif: 'swift-photokit',
 		jpeg: 'swift-photokit',
-		nef: 'photos-gui',
-		pef: 'photos-gui',
-		png: 'photos-gui',
-		psd: 'photos-gui',
-		tiff: 'photos-gui',
+		nef: 'swift-render',
+		pef: 'swift-render',
+		png: 'swift-render',
+		psd: 'swift-render',
+		tiff: 'swift-render',
 		webp: 'swift-photokit',
 	},
-	// Photos-gui does not preserve alpha channels, so we need to always use photokit?
+	// Neither swift-render nor photos-gui preserve alpha channels, so we always
+	// need to use the file from the library
 	// TODO what about raw formats?
 	engineOriginalAlpha: 'swift-photokit',
 	fileNameAppendUuidFragment: false,
 	fileNameNormalizeExtensions: true,
 	fileNamePrecedence: ['title', 'fileName', 'uuid'],
 	fileNameSluggify: true,
+	// Lossless and in a known color space, so that later processing starts from
+	// the best possible source. Same choices as `appleScriptGuiOptions` above.
+	swiftRenderOptions: {
+		bitDepth: 8,
+		colorProfile: 'srgb',
+		format: 'png',
+		includeLocation: false,
+		includeMetadata: false,
+		maxHeight: undefined,
+		maxWidth: undefined,
+		quality: 1,
+	},
 }
 
 /**
@@ -139,12 +165,16 @@ export async function exportApplePhotos(
 
 	// TODO batch / album optimization...
 	for (const photoInfo of photoInfos) {
-		const engine = await getEngineForPhoto(photoInfo, resolvedOptions)
+		const { engine, path: exportedPath } = await exportPhotoWithEngine(
+			photoInfo,
+			await getEngineForPhoto(photoInfo, resolvedOptions),
+			resolvedOptions,
+		)
 
 		const exportedPhoto: ExportApplePhotoResult = {
 			exportEngine: engine,
 			exportOptions: resolvedOptions,
-			path: await exportPhotoWithEngine(photoInfo, engine, resolvedOptions),
+			path: exportedPath,
 			photoInfo,
 		}
 
@@ -172,18 +202,22 @@ export async function exportApplePhotos(
 	return exportedPhotos
 }
 
+/**
+ * Returns the engine along with the path, since an engine can fall back to
+ * another one
+ */
 async function exportPhotoWithEngine(
 	photoInfo: PhotoInfo,
 	engine: ExportEngine,
 	options: ExportApplePhotoOptions,
-): Promise<string> {
+): Promise<{ engine: ExportEngine; path: string }> {
 	switch (engine) {
 		case 'applescript': {
-			return exportViaAppleScript(photoInfo.uuid)
+			return { engine, path: await exportViaAppleScript(photoInfo.uuid) }
 		}
 
 		case 'file-system': {
-			return exportViaFileSystem(photoInfo)
+			return { engine, path: await exportViaFileSystem(photoInfo) }
 		}
 
 		case 'photos-gui': {
@@ -203,11 +237,27 @@ async function exportPhotoWithEngine(
 			// 	'creator',
 			// 	'preservedFileName',
 			// ])
-			return exportedPath
+			return { engine, path: exportedPath }
 		}
 
 		case 'swift-photokit': {
-			return exportViaSwiftPhotoKit(photoInfo.uuid)
+			return { engine, path: await exportViaSwiftPhotoKit(photoInfo.uuid) }
+		}
+
+		case 'swift-render': {
+			try {
+				return {
+					engine,
+					path: await exportViaSwiftRender(photoInfo.uuid, options.swiftRenderOptions),
+				}
+			} catch (error) {
+				// Rendering depends on private Photos APIs that a macOS update can
+				// break, the GUI gives the same result the slow way
+				log.warn(
+					`Rendering photo "${photoInfo.title ?? photoInfo.uuid}" failed, falling back to the Photos.app GUI: ${error instanceof Error ? error.message : String(error)}`,
+				)
+				return exportPhotoWithEngine(photoInfo, 'photos-gui', options)
+			}
 		}
 	}
 }

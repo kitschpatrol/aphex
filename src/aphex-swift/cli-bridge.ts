@@ -442,16 +442,91 @@ export async function aphexAlbumInfo(
 }
 
 /**
- * Export photos for given identifiers to a destination directory
+ * Options for re-rendering a photo with its edits at full quality, the way File
+ * → Export does in Photos.app. Mirrors the `aphex export --format` flags.
+ */
+export type AphexRenderOptions = {
+	/**
+	 * Bits per channel. Only applies to `tiff`.
+	 */
+	bitDepth?: 8 | 16
+	/**
+	 * `original` keeps the color space the edit renders in. `most-compatible` is
+	 * Display P3 tagged with Apple's backwards compatible sharing profile.
+	 */
+	colorProfile?: 'adobe-rgb' | 'display-p3' | 'most-compatible' | 'original' | 'srgb'
+	format: 'heic' | 'jpeg' | 'png' | 'tiff'
+	/**
+	 * Keep location metadata in the file.
+	 */
+	includeLocation?: boolean
+	/**
+	 * Write the title, caption, and keywords from the library into the file.
+	 */
+	includeMetadata?: boolean
+	/**
+	 * Scale down to fit this height in pixels. Never scales up.
+	 */
+	maxHeight?: number
+	/**
+	 * Scale down to fit this width in pixels. Never scales up.
+	 */
+	maxWidth?: number
+	/**
+	 * JPEG quality from 0 to 1. Only applies to `jpeg`.
+	 */
+	quality?: number
+}
+
+function getRenderArguments(options: AphexRenderOptions): string[] {
+	const {
+		bitDepth,
+		colorProfile,
+		format,
+		includeLocation,
+		includeMetadata,
+		maxHeight,
+		maxWidth,
+		quality,
+	} = options
+
+	return [
+		'--format',
+		format,
+		...(colorProfile === undefined ? [] : ['--color-profile', colorProfile]),
+		...(quality !== undefined && format === 'jpeg' ? ['--quality', String(quality)] : []),
+		...(bitDepth !== undefined && format === 'tiff' ? ['--bit-depth', String(bitDepth)] : []),
+		...(maxWidth === undefined ? [] : ['--max-width', String(maxWidth)]),
+		...(maxHeight === undefined ? [] : ['--max-height', String(maxHeight)]),
+		...(includeMetadata === true ? ['--include-metadata'] : []),
+		...(includeLocation === true ? ['--include-location'] : []),
+	]
+}
+
+export type AphexExportOptions = {
+	caseSensitive?: boolean
+	/**
+	 * Always export original files, ignoring edits.
+	 */
+	originals?: boolean
+	/**
+	 * Re-render the photo and its edits at full quality, instead of copying the
+	 * image file already stored in the library.
+	 */
+	render?: AphexRenderOptions
+}
+
+/**
+ * Export photos for given identifiers to a destination directory.
  *
  * @throws {Error} If the command fails
  */
 export async function aphexExport(
 	identifiers: string | string[],
 	destination: string,
-	caseSensitive = false,
-	originals = false,
+	options: AphexExportOptions = {},
 ): Promise<string[]> {
+	const { caseSensitive = false, originals = false, render } = options
 	const identifiersArray = ensureArray(identifiers)
 	if (identifiersArray.length === 0) {
 		return []
@@ -464,6 +539,7 @@ export async function aphexExport(
 		destination,
 		...(caseSensitive ? ['--case-sensitive'] : []),
 		...(originals ? ['--originals'] : []),
+		...(render === undefined ? [] : getRenderArguments(render)),
 	]
 
 	let stdout: string

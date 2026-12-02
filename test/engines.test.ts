@@ -5,7 +5,10 @@ import { exportViaAppleScript } from '../src/pipeline/engines/applescript'
 import { exportViaAppleScriptGui } from '../src/pipeline/engines/applescript-gui'
 import { exportViaFileSystem } from '../src/pipeline/engines/file-system'
 import { exportViaSwiftPhotoKit } from '../src/pipeline/engines/swift-photokit'
-import { getSamplePhotoPermutations } from './utilities/photos'
+import { exportViaSwiftRender } from '../src/pipeline/engines/swift-render'
+import { visuallyIdentical } from '../src/utilities/image/compare'
+import { getImageDimensions } from '../src/utilities/image/image'
+import { getSamplePhotoPermutations, getSamplePhotoUuid } from './utilities/photos'
 
 describe('export engines', () => {
 	it('exports via swift photokit', { timeout: 60_000 }, async () => {
@@ -17,6 +20,52 @@ describe('export engines', () => {
 
 		expect(results.length).toBe(4)
 		await fs.rm(path.dirname(results[0]!), { recursive: true })
+	})
+
+	it('exports via swift render', { timeout: 120_000 }, async () => {
+		const uuids = await getSamplePhotoPermutations()
+		const results: string[] = []
+		for (const uuid of uuids) {
+			results.push(await exportViaSwiftRender(uuid, { format: 'png' }))
+		}
+
+		expect(results.length).toBe(4)
+		for (const result of results) {
+			expect(path.extname(result)).toBe('.png')
+			await fs.rm(path.dirname(result), { recursive: true })
+		}
+	})
+
+	it('scales down via swift render', { timeout: 120_000 }, async () => {
+		const uuid = await getSamplePhotoUuid(true)
+		const result = await exportViaSwiftRender(uuid, {
+			format: 'jpeg',
+			maxHeight: 256,
+			maxWidth: 256,
+		})
+
+		const { width, height } = await getImageDimensions(result)
+		expect(Math.max(width, height)).toBe(256)
+		await fs.rm(path.dirname(result), { recursive: true })
+	})
+
+	// The whole point of the swift-render engine
+	it('renders edited photos exactly like the photos gui', { timeout: 120_000 }, async () => {
+		const uuid = await getSamplePhotoUuid(true)
+		const rendered = await exportViaSwiftRender(uuid, { colorProfile: 'srgb', format: 'png' })
+		const [exported] = await exportViaAppleScriptGui(uuid, {
+			colorProfile: 'sRGB',
+			includeLocation: false,
+			includeMetadata: false,
+			photoKind: 'PNG',
+			photoSize: 'Full Size',
+		})
+
+		expect(exported).toBeDefined()
+		expect(await visuallyIdentical(rendered, exported!)).toBe(true)
+
+		await fs.rm(path.dirname(rendered), { recursive: true })
+		await fs.rm(path.dirname(exported!), { recursive: true })
 	})
 
 	it('exports via file system', { timeout: 60_000 }, async () => {
