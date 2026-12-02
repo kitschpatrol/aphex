@@ -146,9 +146,9 @@ It imagines the contents of your Photos.app library as a hierarchical file syste
 
 This lets you access specific photos in specific albums via a path-like syntax.
 
-Be warned that exporting unedited images is very fast, but exporting _edited_ images can be very (very) slow, since an alternate AppleScript-based export strategy is enabled by default to ensure maximum quality.
+By default, different [export engines](#export-engines) are used for different types of images. The default configuration prioritizes image quality over export speed.
 
-By default, different export strategies are used for different types of images. The default configuration prioritizes image quality over export speed.
+Edited photos get special treatment. The edited image that Photos.app keeps in its library is a fairly compressed JPEG or HEIC, and that file is all that PhotoKit will hand over. Photos.app itself does better when you choose File → Export, because it renders the edits again from the original image. By default, Aphex performs the same render through the private frameworks Photos.app uses, which gives the same pixels as the export sheet without touching the GUI.
 
 ### Library
 
@@ -180,12 +180,48 @@ The `options` parameter accepts a deeply partial `ExportOptions` object. All fie
 
 | Option group      | Description                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `exportOptions`   | Controls which export engine is used per image type, file naming conventions (sluggify, UUID fragment, extension normalization), and AppleScript GUI export settings.                                                                                                                                                                                       |
+| `exportOptions`   | Controls which [export engine](#export-engines) is used per image type, file naming conventions (sluggify, UUID fragment, extension normalization), and the render settings of the `swift-render` and `photos-gui` engines.                                                                                                                                 |
 | `processOptions`  | Controls image processing: color profile normalization (`preserveColorProfiles`, `defaultColorProfile`), compression format and quality (`lossyFormat`, `lossyQuality`, `losslessFormat`), max dimensions and file size (`maxDimensionsPixels`, `maxFileSizeBytes`), and format passthrough (`passthroughFormats`). Set to `'disabled'` to skip processing. |
 | `metadataOptions` | Controls metadata written to exported images (creator, credit, description, label). Set to `'disabled'` to skip metadata management.                                                                                                                                                                                                                        |
 | `syncOptions`     | Controls incremental export behavior: diff strategies (`diffStrategies`), whether to delete stale files (`deleteTarget`, `deleteOthers`), and force re-export (`forceUpdate`). Set to `'disabled'` to skip sync.                                                                                                                                            |
 
 See the [`ExportOptions` type](https://github.com/kitschpatrol/aphex/blob/main/src/index.ts) and the inline JSDoc on each field in [`src/pipeline/`](https://github.com/kitschpatrol/aphex/tree/main/src/pipeline) for the full set of options.
+
+##### Export engines
+
+An engine is a way of getting an image file out of the Photos.app library. The `engineEdited`, `engineEditedAlpha`, `engineOriginal`, and `engineOriginalAlpha` export options each take either a single engine or a map from image format to engine.
+
+| Engine           | How it gets the file                                                                                 | Edited photos                   |
+| ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `swift-render`   | Renders the original image and its edits again with the private frameworks Photos.app uses.          | Same as File → Export           |
+| `photos-gui`     | Drives the Photos.app export sheet with AppleScript GUI automation. Slow, and takes over the screen. | Same as File → Export           |
+| `swift-photokit` | Asks PhotoKit for the image stored in the library. Fast, and keeps alpha channels.                   | The compressed image in library |
+| `file-system`    | Copies the file straight out of the library folder.                                                  | The compressed image in library |
+| `applescript`    | Uses the `export` command of the Photos.app AppleScript dictionary.                                  | A JPEG, with no say in settings |
+
+`swift-render` is the default for edited photos, and for original photos in lossless and raw formats. It writes JPEG, PNG, TIFF, or HEIC files, converts between color profiles, and scales images down, all configured through `exportOptions.swiftRenderOptions`:
+
+```ts
+// A 16 bit Display P3 TIFF, straight from the render with no further processing
+const result = await exportPhoto('Pets/Tiny', '~/Desktop', {
+  exportOptions: {
+    swiftRenderOptions: {
+      bitDepth: 16,
+      colorProfile: 'display-p3',
+      format: 'tiff',
+    },
+  },
+  processOptions: 'disabled',
+})
+```
+
+Some things to know about `swift-render`:
+
+- It depends on private Photos APIs, so a macOS update can break it. It has been checked against Photos.app 10.0 on macOS 15.6. If a render fails for any reason, Aphex logs a warning and falls back to `photos-gui` and its `appleScriptGuiOptions`.
+- Edits made with third-party editing extensions can't be rendered again, because only the extension understands its own edit data. For those photos the edited image stored in the library is converted instead, which is also what Photos.app does.
+- Like the Photos.app export sheet, it discards alpha channels. Photos with transparency go through `swift-photokit` by default.
+
+The [`render-audit`](scripts/render-audit.ts) script exports an album through both `swift-render` and `photos-gui` and compares the results pixel by pixel.
 
 Functions are also provided for querying the contents of the Photos.app library:
 
@@ -315,6 +351,12 @@ Aphex uses the bundled aphex-swift CLI tool to query the Photos.app library. The
 
 It's exposed as a binary as part of this package, so it's accessible on the command line via `aphex` within the scope of the `@kitschpatrol/aphex` package installation.
 
+The `export` subcommand copies the image stored in the library by default. Pass `--format` to render the photo and its edits again at full quality instead, as described under [export engines](#export-engines):
+
+```sh
+aphex export "Pets/Tiny" --destination ~/Desktop --format png --color-profile srgb
+```
+
 See the [project's readme](https://github.com/kitschpatrol/aphex/blob/main/native/aphex-swift/readme.md) for additional details.
 
 ## Implementation notes
@@ -330,6 +372,14 @@ Also, this library bundles a bunch of generically useful image processing functi
 ## Maintainers
 
 [kitschpatrol](https://github.com/kitschpatrol)
+
+### Building
+
+`pnpm build` builds the TypeScript library and the `aphex-swift` binary, and signs the binary with the maintainer's Developer ID certificate. On a machine without that certificate, such as a test VM, sign ad hoc instead:
+
+```sh
+APHEX_CODESIGN_IDENTITY=- pnpm build
+```
 
 ### Releasing
 
