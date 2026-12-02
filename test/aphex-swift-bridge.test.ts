@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { aphexAlbumInfo, aphexExport, aphexPhotoInfo } from '../src/aphex-swift/cli-bridge'
 import { tempDirectoryFixture } from './utilities/temp-directory'
@@ -70,6 +71,23 @@ describe('aphex-swift-bridge', () => {
 			// Export it
 			const exportReport = await aphexExport(uuid!, tempDirectory)
 			expect(exportReport.length).toBe(1)
+		},
+	)
+
+	tempDirectoryFixture(
+		'renders single photo by uuid',
+		{ timeout: 60_000 },
+		async ({ tempDirectory }) => {
+			const photoInfo = await aphexPhotoInfo('/Favorites')
+			expect(photoInfo.length).toBeGreaterThan(0)
+			const uuid = photoInfo.at(0)?.uuid
+			expect(uuid).toBeDefined()
+
+			const exportReport = await aphexExport(uuid!, tempDirectory, {
+				render: { bitDepth: 16, colorProfile: 'display-p3', format: 'tiff' },
+			})
+			expect(exportReport.length).toBe(1)
+			expect(path.extname(exportReport.at(0)!)).toBe('.tiff')
 		},
 	)
 })
