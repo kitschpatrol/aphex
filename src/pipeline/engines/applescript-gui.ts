@@ -110,36 +110,38 @@ export async function exportViaAppleScriptGui(
 		getPackageAssetsPath(import.meta),
 		'applescript-gui.applescript',
 	)
-	const { failed, stderr } = await execa('osascript', [
-		appleScriptPath,
-		uuid,
-		tempDirectory,
-		photoKind,
-		jpegQuality,
-		tiffBitDepth.toString(),
-		colorProfile,
-		photoSize,
-		maxSizeType,
-		maxSizeValue.toString(),
-		includeMetadata.toString(),
-		includeLocation.toString(),
-		fileName,
-		sequentialPrefix,
-		subfolderFormat,
-	])
-
-	if (failed) {
-		throw new Error(`Error exporting album "${uuid}": ${stderr}`)
+	let stderr: string
+	try {
+		const result = await execa('osascript', [
+			appleScriptPath,
+			uuid,
+			tempDirectory,
+			photoKind,
+			jpegQuality,
+			tiffBitDepth.toString(),
+			colorProfile,
+			photoSize,
+			maxSizeType,
+			maxSizeValue.toString(),
+			includeMetadata.toString(),
+			includeLocation.toString(),
+			fileName,
+			sequentialPrefix,
+			subfolderFormat,
+		])
+		stderr = result.stderr
+	} catch (error) {
+		const errorMessage = error instanceof Error ? error.message : String(error)
+		throw new Error(`Failed to export "${uuid}" via the Photos GUI: ${errorMessage}`, {
+			cause: error,
+		})
 	}
 
-	// Osascript logs to stderr...
-	const results = stderr.split('\n').filter((line) => line.trim() !== '')
+	// Osascript logs to stderr, which can also carry unrelated system noise, so
+	// only lines naming files in the export directory count as results
+	const results = stderr.split('\n').filter((line) => line.startsWith(`${tempDirectory}/`))
 	if (results.length === 0) {
-		throw new Error(`No photos exported for album "${uuid}"`)
-	}
-
-	if (typeof results[0] !== 'string') {
-		throw new TypeError(`Unexpected export results for album "${uuid}": ${JSON.stringify(results)}`)
+		throw new Error(`No files exported for "${uuid}" via the Photos GUI. Output: ${stderr}`)
 	}
 
 	return results
