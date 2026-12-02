@@ -113,7 +113,7 @@ OPTIONS:
 ```txt
 OVERVIEW: Export photos for given identifiers to a destination directory
 
-USAGE: aphex export [--case-sensitive] [--originals] [--destination <destination>] [--format <format>] [--quality <quality>] [--bit-depth <bit-depth>] [--color-profile <color-profile>] [--max-width <max-width>] [--max-height <max-height>] [--include-metadata] [--include-location] <identifiers> ...
+USAGE: aphex export [<options>] <identifiers> ...
 
 ARGUMENTS:
   <identifiers>           Photo or album identifiers (UUIDs, filenames, album
@@ -146,6 +146,16 @@ OPTIONS:
                           photos (requires --format)
   --include-location      Keep location metadata in rendered photos (requires
                           --format)
+  --preserve-alpha        Keep the transparency of rendered photos (requires
+                          --format png or tiff)
+        Photos.app flattens transparent photos onto white when it exports them.
+        This renders such photos twice, so it is slower.
+  --background <background>
+                          Flatten the transparency of rendered photos onto this
+                          color instead of white, as six hexadecimal digits
+                          like ff8800 (requires --format)
+        The color goes underneath after the edits are applied, so it comes out
+        exactly as given. This renders such photos twice, so it is slower.
   --version               Show the version.
   -h, --help              Show help information.
 
@@ -180,6 +190,15 @@ aphex export "test-album/IMG_1922.jpeg" --destination ~/Desktop --format tiff --
 ```
 
 Rendering uses private Photos APIs, so it can stop working after a macOS update.
+
+### Export an edited photo with transparency
+
+Photos.app flattens transparent photos onto white when it exports them. Pass `--preserve-alpha` to keep the transparency in a PNG or TIFF file, or `--background` to flatten onto a color of your own:
+
+```sh
+aphex export "test-album/logo.png" --destination ~/Desktop --format png --preserve-alpha
+aphex export "test-album/logo.png" --destination ~/Desktop --format jpeg --background ff8800
+```
 
 <!-- license -->
 
