@@ -61,6 +61,28 @@ struct RenderOptions {
   var includeMetadata = false
   /// Keep location metadata in the file
   var includeLocation = false
+  /// Keep the transparency of photos that have any, instead of flattening it onto white the way
+  /// Photos.app does. Only PNG and TIFF can hold it.
+  var preserveAlpha = false
+  /// Flatten the transparency of photos that have any onto this color instead of white
+  var background: BackgroundColor?
+}
+
+/// An opaque sRGB color, parsed from six hexadecimal digits such as `ff8800`
+struct BackgroundColor: ExpressibleByArgument {
+  let red: Double
+  let green: Double
+  let blue: Double
+
+  init?(argument: String) {
+    let digits = argument.hasPrefix("#") ? String(argument.dropFirst()) : argument
+    guard digits.count == 6, let value = UInt32(digits, radix: 16) else {
+      return nil
+    }
+    red = Double((value >> 16) & 0xff) / 255
+    green = Double((value >> 8) & 0xff) / 255
+    blue = Double(value & 0xff) / 255
+  }
 }
 
 enum RenderError: LocalizedError {
@@ -89,7 +111,7 @@ enum RenderError: LocalizedError {
 
 // MARK: - Private API access
 
-private enum PrivateAPI {
+enum PrivateAPI {
   private static let frameworks = ["PhotoImaging", "NeutrinoCore", "PhotosUIEdit", "PhotosFormats"]
 
   /// Private frameworks are not linked, so load them on first use
@@ -196,6 +218,12 @@ private final class RenderState: @unchecked Sendable {
   }
 }
 
+/// Carries Objective-C objects that aren't marked Sendable across a queue hop, for the cases
+/// where only one thread at a time ever touches them
+private struct UncheckedSendable<Value>: @unchecked Sendable {
+  let value: Value
+}
+
 /// Whether the private APIs needed for rendering exist on this system
 func checkRenderAvailability() throws {
   for className in [
@@ -241,12 +269,17 @@ func renderPhotoAsset(
           error?.localizedDescription ?? "no content editing input was returned")
       }
 
-      let composition = try makeComposition(from: input, using: serializationUtility)
-      let exportOptions = try makeExportOptions(for: asset, options: options)
-      try export(
-        composition: composition, to: destination, options: exportOptions
-      ) { result in
-        state.finish(result)
+      let controller = try makeCompositionController(from: input, using: serializationUtility)
+      let work = UncheckedSendable(value: (controller: controller, input: input, asset: asset))
+
+      // Exports block until they finish, and this handler runs on the main thread
+      DispatchQueue.global(qos: .userInitiated).async {
+        state.finish(
+          Result {
+            try render(
+              controller: work.value.controller, input: work.value.input,
+              asset: work.value.asset, destination: destination, options: options)
+          })
       }
     } catch {
       state.finish(.failure(error))
@@ -277,9 +310,41 @@ func renderPhotoAsset(
   }
 }
 
-private func makeComposition(from input: PHContentEditingInput, using serializationUtility: AnyClass)
-  throws -> AnyObject
-{
+private func render(
+  controller: AnyObject, input: PHContentEditingInput, asset: PHAsset, destination: URL,
+  options: RenderOptions
+) throws {
+  let exportOptions = try makeExportOptions(for: asset, options: options)
+
+  // Transparency only needs special handling if it is to be kept, or flattened onto a color other
+  // than the white the renderer uses
+  if options.preserveAlpha || options.background != nil,
+    let sourceURL = input.fullSizeImageURL, imageHasAlphaChannel(at: sourceURL)
+  {
+    let rendered = try renderPreservingAlpha(
+      controller: controller, sourceURL: sourceURL, asset: asset, options: options,
+      destination: destination)
+    if rendered {
+      return
+    }
+  }
+
+  try exportAndWait(
+    composition: try composition(of: controller), to: destination, options: exportOptions)
+}
+
+/// The composition is the edit itself: a source image plus the adjustments made to it.
+/// The controller around it is what allows changing either.
+func composition(of controller: AnyObject) throws -> AnyObject {
+  guard let composition = try PrivateAPI.object("composition", on: controller) else {
+    throw RenderError.compositionFailed("the composition controller has no composition")
+  }
+  return composition
+}
+
+private func makeCompositionController(
+  from input: PHContentEditingInput, using serializationUtility: AnyClass
+) throws -> AnyObject {
   typealias Signature = @convention(c) (
     AnyObject, Selector, AnyObject, Bool, AutoreleasingUnsafeMutablePointer<NSError?>?
   ) -> AnyObject?
@@ -290,16 +355,15 @@ private func makeComposition(from input: PHContentEditingInput, using serializat
   var error: NSError?
   guard
     let controller = makeController.function(
-      serializationUtility, makeController.selector, input, false, &error),
-    let composition = try PrivateAPI.object("composition", on: controller)
+      serializationUtility, makeController.selector, input, false, &error)
   else {
     throw RenderError.compositionFailed(error?.localizedDescription ?? "unknown error")
   }
 
-  return composition
+  return controller
 }
 
-private func makeExportOptions(for asset: PHAsset, options: RenderOptions) throws -> AnyObject {
+func makeExportOptions(for asset: PHAsset, options: RenderOptions) throws -> AnyObject {
   let exportOptions = try PrivateAPI.instantiate("PICompositionExporterImageOptions")
   let colorSpaceClass: AnyClass = try PrivateAPI.classNamed("NUColorSpace")
 
@@ -350,6 +414,9 @@ private func makeExportFormat(options: RenderOptions) throws -> AnyObject {
     let format = try PrivateAPI.instantiate("NUImageExportFormatTIFF")
     // Pixel type 0 is 8 bits per channel, 1 is 16
     try PrivateAPI.set("setPixelType:", on: format, to: options.bitDepth == 16 ? 1 : 0)
+    if options.preserveAlpha {
+      try PrivateAPI.set("setPreserveAlpha:", on: format, to: true)
+    }
     return format
   case .heic:
     return try PrivateAPI.instantiate("NUImageExportFormatHEIF")
@@ -377,6 +444,20 @@ private func makeScalePolicy(options: RenderOptions) throws -> AnyObject? {
     "initWithTargetPixelSize:", on: allocated, as: Signature.self)
 
   return initializer.function(allocated, initializer.selector, width, height)?.takeRetainedValue()
+}
+
+/// Render a composition to a file and wait for it. Must not be called on the main thread.
+func exportAndWait(composition: AnyObject, to destination: URL, options exportOptions: AnyObject)
+  throws
+{
+  let state = RenderState()
+  let done = DispatchSemaphore(value: 0)
+  try export(composition: composition, to: destination, options: exportOptions) { result in
+    state.finish(result)
+    done.signal()
+  }
+  done.wait()
+  try state.result?.get()
 }
 
 private func export(
