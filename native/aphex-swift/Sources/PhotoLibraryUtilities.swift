@@ -386,9 +386,9 @@ public func getAlbums(
 
 // MARK: - Export photos
 
-public func exportPhotos(
+func exportPhotos(
   identifiers: [String], destination: URL, albumMap: [String: String]? = nil,
-  caseSensitive: Bool = false, originals: Bool = false
+  caseSensitive: Bool = false, originals: Bool = false, renderOptions: RenderOptions? = nil
 ) -> [URL]? {
   guard !identifiers.isEmpty else {
     return nil
@@ -408,18 +408,24 @@ public func exportPhotos(
     guard photo.mediaType == .image else { continue }
 
     do {
-      if let exportedUrl = try exportPhotoAsset(asset: photo, destination: destination, originals: originals) {
+      if let exportedUrl = try exportPhotoAsset(
+        asset: photo, destination: destination, originals: originals, renderOptions: renderOptions)
+      {
         allUrls.append(exportedUrl)
       }
     } catch {
-      //
+      logError(
+        "Failed to export \(cleanLocalIdentifier(photo.localIdentifier)): \(error.localizedDescription)"
+      )
     }
   }
 
   return allUrls.isEmpty ? nil : allUrls
 }
 
-func exportPhotoAsset(asset: PHAsset, destination: URL, originals: Bool = false) throws -> URL? {
+func exportPhotoAsset(
+  asset: PHAsset, destination: URL, originals: Bool = false, renderOptions: RenderOptions? = nil
+) throws -> URL? {
   // Only export photo assets
   guard asset.mediaType == .image else {
     throw NSError(
@@ -465,6 +471,25 @@ func exportPhotoAsset(asset: PHAsset, destination: URL, originals: Bool = false)
       destinationDirectory = parentDirectory
       explicitFilename = destination.lastPathComponent
     }
+  }
+
+  // Re-render the photo and its edits instead of copying a file out of the library
+  if let renderOptions {
+    let finalDestination: URL
+    if let filename = explicitFilename {
+      finalDestination = destinationDirectory.appendingPathComponent(filename)
+    } else {
+      finalDestination = try generateFilename(
+        for: asset,
+        in: destinationDirectory,
+        uti: renderOptions.format.uniformTypeIdentifier
+      )
+    }
+
+    try withStandardErrorSilenced {
+      try renderPhotoAsset(asset: asset, destination: finalDestination, options: renderOptions)
+    }
+    return finalDestination
   }
 
   // Get asset resources
