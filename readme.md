@@ -219,6 +219,7 @@ Some things to know about `swift-render`:
 
 - It depends on private Photos APIs, so a macOS update can break it. It has been checked against Photos.app 10.0 on macOS 15.6. If a render fails for any reason, Aphex logs a warning and falls back to `photos-gui` and its `appleScriptGuiOptions`.
 - Edits made with third-party editing extensions can't be rendered again, because only the extension understands its own edit data. For those photos the edited image stored in the library is converted instead, which is also what Photos.app does.
+- With `includeMetadata` it writes the same title, caption, and keywords as Photos.app, but not the names of people identified in the photo. macOS doesn't let other apps read those from the library.
 - Like the Photos.app export sheet, it discards alpha channels. Photos with transparency go through `swift-photokit` by default.
 
 The [`render-audit`](scripts/render-audit.ts) script exports an album through both `swift-render` and `photos-gui` and compares the results pixel by pixel.

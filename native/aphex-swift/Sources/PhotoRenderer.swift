@@ -549,7 +549,8 @@ private struct LibraryMetadata: @unchecked Sendable {
       }
     }
 
-    // Photos.app also writes the names of the people it recognized in the photo, left out here
+    // Photos.app also writes the names of the people identified in the photo. They can't be read
+    // here, because the Photos library daemon refuses to give people to other processes.
     if includeDescriptions {
       let title = asset.privateValue(forKeyPath: "descriptionProperties.title") as? NSString
       let caption =
