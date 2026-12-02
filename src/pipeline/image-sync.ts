@@ -50,15 +50,18 @@ export type SyncResult = {
 export async function getSyncPlanForImage(
 	identifier: PhotoInfo | string,
 	destinationDirectory: string,
-	options?: PartialDeep<SyncOptions>,
-	exportOptions?: PartialDeep<ExportOptions>,
-): Promise<SyncResult> {
-	return getSyncPlanForImages(
-		[await resolvePhotoIdentifier(identifier)],
-		destinationDirectory,
-		options,
+	{
 		exportOptions,
-	)
+		options,
+	}: {
+		exportOptions?: PartialDeep<ExportOptions>
+		options?: PartialDeep<SyncOptions>
+	} = {},
+): Promise<SyncResult> {
+	return getSyncPlanForImages([await resolvePhotoIdentifier(identifier)], destinationDirectory, {
+		exportOptions,
+		options,
+	})
 }
 
 type DestinationFile = {
@@ -109,9 +112,14 @@ async function getDestinationFiles(destinationDirectory: string): Promise<Destin
 export async function getSyncPlanForImages(
 	identifiers: Array<AlbumInfo | PhotoInfo | string>,
 	destinationDirectory: string,
-	options?: PartialDeep<SyncOptions>,
-	/** Need whole export options configuration for effective diffing */
-	exportOptions?: PartialDeep<ExportOptions>,
+	{
+		exportOptions,
+		options,
+	}: {
+		/** Need whole export options configuration for effective diffing */
+		exportOptions?: PartialDeep<ExportOptions>
+		options?: PartialDeep<SyncOptions>
+	} = {},
 ): Promise<SyncResult> {
 	const resolvedOptions = mergeDefaults(options, defaultSyncOptions)
 	// TODO don't apply defaults to export options?

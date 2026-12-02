@@ -35,8 +35,13 @@ export type ManageMetadataResult = {
 export async function manageMetadataBatch(
 	identifiers: Array<PhotoInfo | string>,
 	targetFilePaths: string[],
-	options?: PartialDeep<ManageMetadataOptions>,
-	exportOptions?: ExportOptions,
+	{
+		exportOptions,
+		options,
+	}: {
+		exportOptions?: ExportOptions
+		options?: PartialDeep<ManageMetadataOptions>
+	} = {},
 ): Promise<ManageMetadataResult[]> {
 	const photoInfos = await resolveIdentifiers(identifiers)
 
@@ -52,7 +57,7 @@ export async function manageMetadataBatch(
 				throw new Error(`Missing target file path for photo "${photoInfo.uuid}"`)
 			}
 
-			return manageMetadata(photoInfo, targetFilePath, options, exportOptions)
+			return manageMetadata(photoInfo, targetFilePath, { exportOptions, options })
 		}),
 	)
 }
@@ -63,9 +68,14 @@ export async function manageMetadataBatch(
 export async function manageMetadata(
 	identifier: PhotoInfo | string,
 	targetFilePath: string,
-	options?: PartialDeep<ManageMetadataOptions>,
-	/** For Aphex Metadata object */
-	exportOptions?: ExportOptions,
+	{
+		exportOptions,
+		options,
+	}: {
+		/** For Aphex Metadata object */
+		exportOptions?: ExportOptions
+		options?: PartialDeep<ManageMetadataOptions>
+	} = {},
 ): Promise<ManageMetadataResult> {
 	const resolvedOptions = mergeDefaults(options, defaultManageMetadataOptions)
 	const photoInfo = await resolvePhotoIdentifier(identifier)
