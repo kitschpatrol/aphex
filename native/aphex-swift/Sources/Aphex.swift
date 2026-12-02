@@ -175,11 +175,98 @@ struct Export: ParsableCommand {
     @Option(name: .shortAndLong, help: "Destination directory for exported photos (defaults to current directory)")
     var destination: String?
 
+    @Option(
+        name: .shortAndLong,
+        help: ArgumentHelp(
+            "Re-render photos with their edits at full quality and save them in this format, like File > Export in Photos.app",
+            discussion:
+                "Without this option the image file already stored in the library is copied as is, which for edited photos is a compressed JPEG. Rendering uses private Photos APIs."
+        )
+    )
+    var format: RenderFormat?
+
+    @Option(help: "JPEG quality from 0 to 1 (requires --format jpeg)")
+    var quality: Double?
+
+    @Option(help: "Bits per channel, 8 or 16 (requires --format tiff)")
+    var bitDepth: Int?
+
+    @Option(help: "Color profile of rendered photos (requires --format)")
+    var colorProfile: RenderColorProfile?
+
+    @Option(help: "Scale rendered photos down to fit this width in pixels (requires --format)")
+    var maxWidth: Int?
+
+    @Option(help: "Scale rendered photos down to fit this height in pixels (requires --format)")
+    var maxHeight: Int?
+
+    @Flag(help: "Write the title, caption, and keywords to rendered photos (requires --format)")
+    var includeMetadata = false
+
+    @Flag(help: "Keep location metadata in rendered photos (requires --format)")
+    var includeLocation = false
+
     @Argument(
         help:
             "Photo or album identifiers (UUIDs, filenames, album names, or photo paths)"
     )
     var identifiers: [String]
+
+    func validate() throws {
+        guard let format else {
+            let renderOnlyOptionUsed =
+                quality != nil || bitDepth != nil || colorProfile != nil || maxWidth != nil
+                || maxHeight != nil || includeMetadata || includeLocation
+            if renderOnlyOptionUsed {
+                throw ValidationError("Rendering options require --format")
+            }
+            return
+        }
+
+        if originals {
+            throw ValidationError("--originals can't be combined with --format")
+        }
+        if let quality {
+            guard format == .jpeg else {
+                throw ValidationError("--quality requires --format jpeg")
+            }
+            guard (0...1).contains(quality) else {
+                throw ValidationError("--quality must be between 0 and 1")
+            }
+        }
+        if let bitDepth {
+            guard format == .tiff else {
+                throw ValidationError("--bit-depth requires --format tiff")
+            }
+            guard bitDepth == 8 || bitDepth == 16 else {
+                throw ValidationError("--bit-depth must be 8 or 16")
+            }
+        }
+        if let maxWidth, maxWidth < 1 {
+            throw ValidationError("--max-width must be at least 1")
+        }
+        if let maxHeight, maxHeight < 1 {
+            throw ValidationError("--max-height must be at least 1")
+        }
+    }
+
+    /// Rendering options, nil when the stored image file should be copied instead
+    private var renderOptions: RenderOptions? {
+        guard let format else {
+            return nil
+        }
+
+        return RenderOptions(
+            format: format,
+            quality: quality ?? 1.0,
+            bitDepth: bitDepth ?? 8,
+            colorProfile: colorProfile ?? .original,
+            maxWidth: maxWidth,
+            maxHeight: maxHeight,
+            includeMetadata: includeMetadata,
+            includeLocation: includeLocation
+        )
+    }
 
     mutating func run() throws {
         try checkPhotosAccess()
@@ -193,7 +280,8 @@ struct Export: ParsableCommand {
                 identifiers: identifiers,
                 destination: destinationURL,
                 caseSensitive: caseSensitive,
-                originals: originals
+                originals: originals,
+                renderOptions: renderOptions
             )
         else {
             throw ValidationError("No photos found for the provided identifiers or export failed")
