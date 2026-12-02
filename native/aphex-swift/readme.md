@@ -113,7 +113,7 @@ OPTIONS:
 ```txt
 OVERVIEW: Export photos for given identifiers to a destination directory
 
-USAGE: aphex export [--case-sensitive] [--originals] [--destination <destination>] <identifiers> ...
+USAGE: aphex export [--case-sensitive] [--originals] [--destination <destination>] [--format <format>] [--quality <quality>] [--bit-depth <bit-depth>] [--color-profile <color-profile>] [--max-width <max-width>] [--max-height <max-height>] [--include-metadata] [--include-location] <identifiers> ...
 
 ARGUMENTS:
   <identifiers>           Photo or album identifiers (UUIDs, filenames, album
@@ -125,6 +125,27 @@ OPTIONS:
   -d, --destination <destination>
                           Destination directory for exported photos (defaults
                           to current directory)
+  -f, --format <format>   Re-render photos with their edits at full quality and
+                          save them in this format, like File > Export in
+                          Photos.app (values: jpeg, png, tiff, heic)
+        Without this option the image file already stored in the library is
+        copied as is, which for edited photos is a compressed JPEG or HEIC.
+        Rendering uses private Photos APIs.
+  --quality <quality>     JPEG quality from 0 to 1 (requires --format jpeg)
+  --bit-depth <bit-depth> Bits per channel, 8 or 16 (requires --format tiff)
+  --color-profile <color-profile>
+                          Color profile of rendered photos (requires --format)
+                          (values: original, most-compatible, display-p3, srgb,
+                          adobe-rgb)
+  --max-width <max-width> Scale rendered photos down to fit this width in
+                          pixels (requires --format)
+  --max-height <max-height>
+                          Scale rendered photos down to fit this height in
+                          pixels (requires --format)
+  --include-metadata      Write the title, caption, and keywords to rendered
+                          photos (requires --format)
+  --include-location      Keep location metadata in rendered photos (requires
+                          --format)
   --version               Show the version.
   -h, --help              Show help information.
 
@@ -149,6 +170,16 @@ swift run aphex-swift export "test-album" --destination "/Users/mika/Desktop" | 
 ```
 
 Piping to [jq](https://jqlang.org/) isn't required, but it cleans up the JSON output.
+
+### Export an edited photo at full quality
+
+By default, `export` copies the image file stored in the library, which for an edited photo is a compressed JPEG or HEIC. Pass `--format` to render the photo and its edits again from the original image instead. This matches what File → Export produces in Photos.app:
+
+```sh
+aphex export "test-album/IMG_1922.jpeg" --destination ~/Desktop --format tiff --bit-depth 16 --color-profile display-p3
+```
+
+Rendering uses private Photos APIs, so it can stop working after a macOS update.
 
 <!-- license -->
 
