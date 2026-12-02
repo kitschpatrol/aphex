@@ -29,3 +29,7 @@ vendor/
 /native/aphex-swift/.build
 /native/aphex-swift/Sources/Version.swift
 __pycache__
+
+# Audit script output
+/photos-export-audit-results/
+/render-audit-results/
