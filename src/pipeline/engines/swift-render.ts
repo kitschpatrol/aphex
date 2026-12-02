@@ -9,22 +9,29 @@ import { getTempDirectory } from '../../utilities/file'
  * Photos.app export sheet, see `ExportViaAppleScriptGuiOptions`.
  */
 export type ExportViaSwiftRenderOptions = Required<
-	Omit<AphexRenderOptions, 'maxHeight' | 'maxWidth'>
+	Omit<AphexRenderOptions, 'background' | 'maxHeight' | 'maxWidth'>
 > & {
 	/**
-	 * Scale down to fit this width in pixels. `undefined` leaves the width
-	 * unconstrained.
+	 * Flatten the transparency of photos that have any onto this sRGB color, as
+	 * six hexadecimal digits like `ff8800`. `undefined` flattens onto white, like
+	 * Photos.app, unless `preserveAlpha` is set.
 	 */
-	maxWidth: number | undefined
+	background: string | undefined
 	/**
 	 * Scale down to fit this height in pixels. `undefined` leaves the height
 	 * unconstrained.
 	 */
 	maxHeight: number | undefined
+	/**
+	 * Scale down to fit this width in pixels. `undefined` leaves the width
+	 * unconstrained.
+	 */
+	maxWidth: number | undefined
 }
 
 /** Equivalent to what the Photos.app export sheet starts out with */
 const defaultExportViaSwiftRenderOptions: ExportViaSwiftRenderOptions = {
+	background: undefined,
 	bitDepth: 8,
 	colorProfile: 'most-compatible',
 	format: 'jpeg',
@@ -32,6 +39,7 @@ const defaultExportViaSwiftRenderOptions: ExportViaSwiftRenderOptions = {
 	includeMetadata: true,
 	maxHeight: undefined,
 	maxWidth: undefined,
+	preserveAlpha: false,
 	quality: 0.75,
 }
 
@@ -49,13 +57,13 @@ export async function exportViaSwiftRender(
 	options?: PartialDeep<ExportViaSwiftRenderOptions>,
 ): Promise<string> {
 	const tempDirectory = await getTempDirectory('engine', 'swift-render')
-	const { maxWidth, maxHeight, ...rest } = mergeDefaults(
+	const { background, maxHeight, maxWidth, ...rest } = mergeDefaults(
 		options,
 		defaultExportViaSwiftRenderOptions,
 	)
 
 	const [result] = await aphexExport(photoUuid, tempDirectory, {
-		render: { ...rest, maxWidth, maxHeight },
+		render: { ...rest, background, maxHeight, maxWidth },
 	})
 
 	if (result === undefined) {

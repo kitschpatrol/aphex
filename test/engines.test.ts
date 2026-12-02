@@ -7,8 +7,12 @@ import { exportViaFileSystem } from '../src/pipeline/engines/file-system'
 import { exportViaSwiftPhotoKit } from '../src/pipeline/engines/swift-photokit'
 import { exportViaSwiftRender } from '../src/pipeline/engines/swift-render'
 import { visuallyIdentical } from '../src/utilities/image/compare'
-import { getImageDimensions } from '../src/utilities/image/image'
-import { getSamplePhotoPermutations, getSamplePhotoUuid } from './utilities/photos'
+import { getImageDimensions, hasAlpha } from '../src/utilities/image/image'
+import {
+	getSamplePhotoPermutations,
+	getSamplePhotoUuid,
+	getSampleTransparentPhotoUuid,
+} from './utilities/photos'
 
 describe('export engines', () => {
 	it('exports via swift photokit', { timeout: 60_000 }, async () => {
@@ -47,6 +51,28 @@ describe('export engines', () => {
 		const { width, height } = await getImageDimensions(result)
 		expect(Math.max(width, height)).toBe(256)
 		await fs.rm(path.dirname(result), { recursive: true })
+	})
+
+	// Needs an edited favorite whose original has transparency, skipped otherwise
+	it('handles transparency via swift render', { timeout: 120_000 }, async ({ skip }) => {
+		const uuid = await getSampleTransparentPhotoUuid()
+		if (uuid === undefined) {
+			skip()
+			return
+		}
+
+		const kept = await exportViaSwiftRender(uuid, { format: 'png', preserveAlpha: true })
+		const onWhite = await exportViaSwiftRender(uuid, { format: 'png' })
+		const onColor = await exportViaSwiftRender(uuid, { background: 'ff8800', format: 'png' })
+
+		expect(await hasAlpha(kept)).toBe(true)
+		expect(await hasAlpha(onWhite)).toBe(false)
+		expect(await hasAlpha(onColor)).toBe(false)
+		expect(await visuallyIdentical(onWhite, onColor)).toBe(false)
+
+		for (const result of [kept, onWhite, onColor]) {
+			await fs.rm(path.dirname(result), { recursive: true })
+		}
 	})
 
 	// The whole point of the swift-render engine
