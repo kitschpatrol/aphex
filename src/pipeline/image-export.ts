@@ -78,9 +78,10 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 	// HEIC.
 	// Swift-render produces the same pixels as photos-gui, without the GUI.
 	engineEdited: 'swift-render',
-	// Neither swift-render nor photos-gui preserve alpha channels, so we always
-	// need to use the file from the library
-	engineEditedAlpha: 'swift-photokit',
+	// Swift-render is the only engine that can keep the transparency of an
+	// edited photo, see `swiftRenderOptions.preserveAlpha`. The edited file in
+	// the library has none, and photos-gui flattens it onto white.
+	engineEditedAlpha: 'swift-render',
 	// This is tricky but important:
 	// If an object mapping file formats to engines is passed, the image source
 	// is lossless, and likely to end up as a PNG, then we can pass that to
@@ -112,8 +113,8 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 		tiff: 'swift-render',
 		webp: 'swift-photokit',
 	},
-	// Neither swift-render nor photos-gui preserve alpha channels, so we always
-	// need to use the file from the library. (Raw formats never have alpha.)
+	// The file in the library has its transparency intact, so there's nothing to
+	// gain from rendering it again. (Raw formats never have alpha.)
 	engineOriginalAlpha: 'swift-photokit',
 	fileNameAppendUuidFragment: false,
 	fileNameNormalizeExtensions: true,
@@ -122,6 +123,7 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 	// Lossless and in a known color space, so that later processing starts from
 	// the best possible source. Same choices as `appleScriptGuiOptions` above.
 	swiftRenderOptions: {
+		background: undefined,
 		bitDepth: 8,
 		colorProfile: 'srgb',
 		format: 'png',
@@ -129,6 +131,8 @@ export const defaultExportApplePhotoOptions: ExportApplePhotoOptions = {
 		includeMetadata: false,
 		maxHeight: undefined,
 		maxWidth: undefined,
+		// Photos.app would flatten transparency onto white
+		preserveAlpha: true,
 		quality: 1,
 	},
 }
@@ -356,14 +360,9 @@ async function getEngineForPhoto(
 		return engine
 	}
 
-	// Has edits
-	const alpha = await hasAlpha(photoInfo.edited.filePath)
-
-	if (alpha) {
-		log.warn(
-			`Edited photo "${photoInfo.title}" has true transparency, it probably won't export correctly. Only un-edited files preserve transparency on export.`,
-		)
-	}
+	// Has edits. The edited file in the library is always opaque, so whether the
+	// photo has transparency has to come from the original
+	const alpha = await hasAlpha(photoInfo.original.filePath)
 
 	const type = lookupImageMimeType(photoInfo.edited.filePath, true)
 	// TODO get MIME from contentType field?
@@ -375,6 +374,12 @@ async function getEngineForPhoto(
 			? engineEdited
 			: engineEdited[type]
 
+	if (alpha && (engine !== 'swift-render' || !rendersTransparency(options.swiftRenderOptions))) {
+		log.warn(
+			`Edited photo "${photoInfo.title ?? photoInfo.uuid}" has transparency, which the "${String(engine)}" engine will flatten onto white. Only swift-render can keep it, with "preserveAlpha" and a "png" or "tiff" format.`,
+		)
+	}
+
 	if (engine === undefined) {
 		throw new Error(
 			`No export engine found for edited photo "${photoInfo.title}" of type "${type}"${
@@ -384,6 +389,18 @@ async function getEngineForPhoto(
 	}
 
 	return engine
+}
+
+/**
+ * Whether swift-render will deal with transparency itself, by keeping it or by
+ * flattening it onto a chosen color, instead of leaving it to be flattened onto
+ * white
+ */
+function rendersTransparency(options: ExportViaSwiftRenderOptions): boolean {
+	return (
+		options.background !== undefined ||
+		(options.preserveAlpha && (options.format === 'png' || options.format === 'tiff'))
+	)
 }
 
 /**

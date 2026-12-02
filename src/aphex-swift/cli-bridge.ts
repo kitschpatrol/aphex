@@ -447,6 +447,12 @@ export async function aphexAlbumInfo(
  */
 export type AphexRenderOptions = {
 	/**
+	 * Flatten the transparency of photos that have any onto this sRGB color
+	 * instead of white, as six hexadecimal digits like `ff8800`. Can't be
+	 * combined with `preserveAlpha`.
+	 */
+	background?: string
+	/**
 	 * Bits per channel. Only applies to `tiff`.
 	 */
 	bitDepth?: 8 | 16
@@ -473,6 +479,11 @@ export type AphexRenderOptions = {
 	 */
 	maxWidth?: number
 	/**
+	 * Keep the transparency of photos that have any, where Photos.app flattens it
+	 * onto white. Only applies to `png` and `tiff`.
+	 */
+	preserveAlpha?: boolean
+	/**
 	 * JPEG quality from 0 to 1. Only applies to `jpeg`.
 	 */
 	quality?: number
@@ -480,6 +491,7 @@ export type AphexRenderOptions = {
 
 function getRenderArguments(options: AphexRenderOptions): string[] {
 	const {
+		background,
 		bitDepth,
 		colorProfile,
 		format,
@@ -487,8 +499,11 @@ function getRenderArguments(options: AphexRenderOptions): string[] {
 		includeMetadata,
 		maxHeight,
 		maxWidth,
+		preserveAlpha,
 		quality,
 	} = options
+
+	const canHoldAlpha = format === 'png' || format === 'tiff'
 
 	return [
 		'--format',
@@ -500,6 +515,11 @@ function getRenderArguments(options: AphexRenderOptions): string[] {
 		...(maxHeight === undefined ? [] : ['--max-height', String(maxHeight)]),
 		...(includeMetadata === true ? ['--include-metadata'] : []),
 		...(includeLocation === true ? ['--include-location'] : []),
+		// A background wins, since the two can't be combined
+		...(background === undefined ? [] : ['--background', background]),
+		...(preserveAlpha === true && background === undefined && canHoldAlpha
+			? ['--preserve-alpha']
+			: []),
 	]
 }
 

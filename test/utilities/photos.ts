@@ -4,6 +4,7 @@ import path from 'node:path'
 import { aphexPhotoInfo } from '../../src/aphex-swift/cli-bridge'
 import { stripExtension } from '../../src/utilities/file'
 import { ensureArray } from '../../src/utilities/general'
+import { hasAlpha } from '../../src/utilities/image/image'
 
 /**
  * Gets a sample photo UUID from the user's Photos library.
@@ -20,6 +21,21 @@ export async function getSamplePhotoUuid(isEdited?: boolean, hasTitle?: boolean)
 	}
 
 	throw new Error('No matching photo found')
+}
+
+/**
+ * Gets the UUID of an edited photo with transparency from the Favorites album,
+ * or `undefined` if there isn't one.
+ */
+export async function getSampleTransparentPhotoUuid(): Promise<string | undefined> {
+	const photos = await aphexPhotoInfo('/Favorites')
+	for (const photo of photos) {
+		if (photo.edited !== undefined && (await hasAlpha(photo.original.filePath))) {
+			return photo.uuid
+		}
+	}
+
+	return undefined
 }
 
 /**
