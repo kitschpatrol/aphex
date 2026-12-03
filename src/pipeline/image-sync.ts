@@ -28,9 +28,30 @@ export type DiffStrategy =
 	| 'process-options'
 
 export type SyncOptions = {
+	/**
+	 * Delete every file in the destination directory that isn't the export of one
+	 * of the photos being exported.
+	 */
 	deleteOthers: boolean
+	/**
+	 * Delete a photo's existing export when it is out of date, before exporting
+	 * it again.
+	 */
 	deleteTarget: boolean
+	/**
+	 * The checks that decide whether a photo's existing export is out of date,
+	 * tried in order until one finds a difference:
+	 *
+	 * - `file-name`: the name the export would get has changed
+	 * - `photo-info`: the photo changed in the library, for example by an edit
+	 * - `export-options`, `process-options`, `metadata-options`: that group of
+	 *   options differs from the ones the export was made with
+	 * - `exif-tags`: the synced tags differ between the original and the export
+	 */
 	diffStrategies: DiffStrategy[]
+	/**
+	 * Treat every existing export as out of date.
+	 */
 	forceUpdate: boolean
 }
 
@@ -211,9 +232,19 @@ export async function getSyncPlanForImages(
 }
 
 /**
+ * The options an export was made with are kept as JSON in the exported file.
+ * JSON drops options that are `undefined`, so current options only compare
+ * equal to stored ones after the same round trip.
+ */
+function asStored(options: unknown): unknown {
+	// eslint-disable-next-line unicorn/prefer-structured-clone -- A structured clone would keep the undefined values
+	return JSON.parse(JSON.stringify(options))
+}
+
+/**
  * See if there's a difference between the source image and the target image
  *
- * @returns Undefined if the, or the reason for the difference if found
+ * @returns The first strategy that found a difference, or false if none did
  */
 async function isDifferent(
 	diffStrategies: DiffStrategy[],
@@ -250,7 +281,7 @@ async function isDifferent(
 				return (
 					matchPhotoTags === undefined ||
 					!deepEqual(
-						exportOptions.exportOptions,
+						asStored(exportOptions.exportOptions),
 						matchPhotoTags.aphexMetadata?.exportOptions.exportOptions,
 					)
 				)
@@ -273,7 +304,7 @@ async function isDifferent(
 				return (
 					matchPhotoTags === undefined ||
 					!deepEqual(
-						exportOptions.metadataOptions,
+						asStored(exportOptions.metadataOptions),
 						matchPhotoTags.aphexMetadata?.exportOptions.metadataOptions,
 					)
 				)
@@ -291,7 +322,7 @@ async function isDifferent(
 				return (
 					matchPhotoTags === undefined ||
 					!deepEqual(
-						exportOptions.processOptions,
+						asStored(exportOptions.processOptions),
 						matchPhotoTags.aphexMetadata?.exportOptions.processOptions,
 					)
 				)
