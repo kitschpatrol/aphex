@@ -25,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fail with an error naming the stalled step, instead of hanging, when the `photos-gui` engine can't find a control in Photos.app within 15 seconds. Unknown UUIDs and empty albums now raise errors too.
 - Honor `tiffBitDepth: 16` in the `photos-gui` engine. The "16 Bit" checkbox was never ticked, so TIFF exports were always 8 bit.
 - Skip the transparency check for camera raw photos, which failed unless ImageMagick had a raw delegate installed.
+- Return the file Photos.app actually wrote from the `applescript` engine, which names its JPEG after the original with a `.jpeg` extension. The returned path didn't exist unless the original already had that extension.
+- Export the original file from the `applescript` engine when asked to. The request was phrased in a way Photos.app ignores, so a rendered JPEG came out regardless.
 
 ### Documentation
 

@@ -1,6 +1,8 @@
 import { execa } from 'execa'
+import fse from 'fs-extra'
 import path from 'node:path'
 import { getTempDirectory } from '../../utilities/file'
+import { lookupImageMimeType } from '../../utilities/image/mime'
 
 // @case-police-ignore appleScript
 
@@ -14,12 +16,17 @@ function escapeForAppleScript(text: string): string {
 }
 
 /**
- * Export a photo via AppleScript using the Photos app's scripting dictionary
+ * Export a photo with the `export` command of the Photos.app AppleScript
+ * dictionary.
+ *
+ * Photos.app decides what comes out: a JPEG it renders from the photo and its
+ * edits, or with `forceOriginal`, the original file as it was imported.
  *
  * @param photoUuid - UUID of the photo to export
- * @param forceOriginal - Whether to force export of original version
+ * @param forceOriginal - Whether to export the original file, ignoring edits
  *
- * @returns Promise<string> - Path to the exported file
+ * @returns The path of the exported file, in a new temporary directory. Move it
+ *   and remove the directory afterwards.
  */
 export async function exportViaAppleScript(
 	photoUuid: string,
@@ -27,8 +34,9 @@ export async function exportViaAppleScript(
 ): Promise<string> {
 	const tempDirectory = await getTempDirectory('engine', 'applescript')
 
-	// Choose AppleScript export flag
-	const exportFlag = forceOriginal ? 'with originals' : 'without originals'
+	// The parameter is named "using originals". Plain "with originals" compiles,
+	// but Photos.app ignores it and renders a JPEG regardless.
+	const exportFlag = forceOriginal ? 'with using originals' : 'without using originals'
 
 	const escapedUuid = escapeForAppleScript(`${photoUuid}${UUID_SUFFIX_PHOTO}`)
 	const escapedDirectory = escapeForAppleScript(tempDirectory)
@@ -41,26 +49,28 @@ export async function exportViaAppleScript(
 
       -- Export the photo to temp directory
       export {targetPhoto} to POSIX file "${escapedDirectory}" ${exportFlag}
-
-      -- Get the exported file name
-      set photoFilename to filename of targetPhoto
-
-      -- Return the filename for path construction
-      return photoFilename
     end tell
   `
 
 	try {
-		// Execute AppleScript via osascript
-		const { stdout } = await execa('osascript', ['-e', appleScript])
-
-		// The AppleScript returns the filename, construct full path
-		const exportedFileName = stdout.trim()
-		const exportedFilePath = path.join(tempDirectory, exportedFileName)
-
-		return exportedFilePath
+		await execa('osascript', ['-e', appleScript])
 	} catch (error) {
 		const errorMessage = error instanceof Error ? error.message : String(error)
 		throw new Error(`Failed to export photo via AppleScript: ${errorMessage}`, { cause: error })
 	}
+
+	// Photos.app names the file itself, for example swapping the original
+	// extension for ".jpeg" when it renders, so look at what it wrote instead of
+	// predicting the name. A Live Photo's original also comes with a video.
+	const entries = await fse.readdir(tempDirectory)
+	const images = entries.filter((name) => lookupImageMimeType(name) !== undefined)
+	const [exportedFileName] = images
+
+	if (exportedFileName === undefined || images.length > 1) {
+		throw new Error(
+			`Expected the AppleScript export of photo "${photoUuid}" to produce one image, but found ${String(images.length)}: ${JSON.stringify(entries)}`,
+		)
+	}
+
+	return path.join(tempDirectory, exportedFileName)
 }

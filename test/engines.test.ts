@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { aphexPhotoInfo } from '../src/aphex-swift/cli-bridge'
 import { exportViaAppleScript } from '../src/pipeline/engines/applescript'
 import { exportViaAppleScriptGui } from '../src/pipeline/engines/applescript-gui'
 import { exportViaFileSystem } from '../src/pipeline/engines/file-system'
@@ -147,7 +148,24 @@ describe('export engines', () => {
 			}
 
 			expect(results.length).toBe(4)
-			await fs.rm(path.dirname(results[0]!), { recursive: true })
+			for (const result of results) {
+				// Photos.app renders a JPEG whatever the original is
+				await expect(fs.stat(result)).resolves.toBeDefined()
+				expect(path.extname(result)).toBe('.jpeg')
+				await fs.rm(path.dirname(result), { recursive: true })
+			}
 		},
 	)
+
+	it('exports originals via applescript', { timeout: 120_000 }, async () => {
+		const uuid = await getSamplePhotoUuid(true)
+		const [photoInfo] = await aphexPhotoInfo(uuid)
+		const result = await exportViaAppleScript(uuid, true)
+
+		const exported = await fs.readFile(result)
+		const original = await fs.readFile(photoInfo!.original.filePath)
+		expect(exported.equals(original)).toBe(true)
+
+		await fs.rm(path.dirname(result), { recursive: true })
+	})
 })
