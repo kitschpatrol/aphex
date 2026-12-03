@@ -58,7 +58,7 @@
 		"defu": "^6.1.7",
 		"execa": "^10.2.1",
 		"exiftool-vendored": "^39.4.0",
-		"fast-equals": "^6.4.2",
+		"fast-equals": "^6.4.3",
 		"fs-extra": "^11.4.1",
 		"github-slugger": "^2.0.0",
 		"image-size": "^2.3.0",
