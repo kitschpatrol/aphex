@@ -1,3 +1,5 @@
+import fse from 'fs-extra'
+import path from 'node:path'
 import { describe, expect } from 'vitest'
 import { exportPhoto } from '../src/index'
 import { exportApplePhoto } from '../src/pipeline/image-export'
@@ -62,6 +64,63 @@ describe('sync', () => {
 			expect(third.results.syncResult?.status).toBe('changed')
 		},
 	)
+
+	tempDirectoryFixture(
+		'keeps an out-of-date export when exporting it again fails',
+		{ timeout: 120_000 },
+		async ({ tempDirectory }) => {
+			const uuid = await getSamplePhotoUuid(true)
+			const options = {
+				metadataOptions: { syncToEdited: false },
+				processOptions: 'disabled',
+			} as const
+
+			const first = await exportPhoto(uuid, tempDirectory, options)
+
+			// Out of date because the options changed, and bound to fail because
+			// the new ones are invalid
+			await expect(
+				exportPhoto(uuid, tempDirectory, {
+					...options,
+					exportOptions: { swiftRenderOptions: { quality: 90 } },
+				}),
+			).rejects.toThrow('quality')
+
+			expect(await fse.pathExists(first.path)).toBe(true)
+		},
+	)
+
+	tempDirectoryFixture(
+		'replaces an out-of-date export once the new one exists',
+		{ timeout: 120_000 },
+		async ({ tempDirectory }) => {
+			const uuid = await getSamplePhotoUuid(true)
+			const options = {
+				metadataOptions: { syncToEdited: false },
+				processOptions: 'disabled',
+			} as const
+
+			const first = await exportPhoto(uuid, tempDirectory, options)
+
+			// Same file name, so the new export takes the place of the old one
+			const resized = await exportPhoto(uuid, tempDirectory, {
+				...options,
+				exportOptions: { swiftRenderOptions: { maxWidth: 64 } },
+			})
+			expect(resized.results.syncResult?.status).toBe('changed')
+			expect(resized.path).toBe(first.path)
+			expect(await fse.readdir(tempDirectory)).toEqual([path.basename(first.path)])
+
+			// A different file name, so the old export has to be deleted
+			const renamed = await exportPhoto(uuid, tempDirectory, {
+				...options,
+				exportOptions: { fileNameAppendUuidFragment: true },
+			})
+			expect(renamed.results.syncResult?.status).toBe('changed')
+			expect(renamed.path).not.toBe(first.path)
+			expect(await fse.readdir(tempDirectory)).toEqual([path.basename(renamed.path)])
+		},
+	)
 })
 
 describe('export and process', () => {
@@ -70,9 +129,9 @@ describe('export and process', () => {
 		{ timeout: 20_000 },
 		async ({ tempDirectory }) => {
 			const uuid = await getSamplePhotoUuid(false, true)
-			const { path } = await exportApplePhoto(uuid, tempDirectory)
+			const { path: exportedPath } = await exportApplePhoto(uuid, tempDirectory)
 
-			const processResult = await processPhotos([path], tempDirectory)
+			const processResult = await processPhotos([exportedPath], tempDirectory)
 			console.log(processResult)
 		},
 	)

@@ -34,8 +34,9 @@ export type SyncOptions = {
 	 */
 	deleteOthers: boolean
 	/**
-	 * Delete a photo's existing export when it is out of date, before exporting
-	 * it again.
+	 * Delete a photo's existing export when it is out of date, once it has been
+	 * exported again. A new export of the same name replaces the old one either
+	 * way.
 	 */
 	deleteTarget: boolean
 	/**

@@ -195,9 +195,6 @@ export async function exportPhotos(
 			options: syncOptions,
 		})
 
-		// Execute sync deletions...
-		await Promise.all(syncResult.toDelete.map(async (file) => fse.rm(file, { force: true })))
-
 		// Sanity check
 		if (syncResult.plan.length !== photoInfos.length) {
 			throw new Error('Sync plan length does not match photos length')
@@ -226,6 +223,7 @@ export async function exportPhotos(
 	if (
 		exportResults.every((exportResult) => exportResult.results.syncResult?.status === 'unchanged')
 	) {
+		await deleteStaleFiles(syncResult?.toDelete, exportResults)
 		return exportResults
 	}
 
@@ -366,7 +364,66 @@ export async function exportPhotos(
 
 	// ------------------------------------------------------------
 
+	// Sync deletions wait until here, so that a run that fails leaves the
+	// existing exports alone
+	await deleteStaleFiles(syncResult?.toDelete, exportResults)
+
 	return exportResults
+}
+
+/**
+ * Delete the files a sync plan marked for deletion, now that the export has
+ * gone through.
+ *
+ * A file that a result points to stays, since a new export can take the place
+ * of an old one under the same name. So does an out-of-date export that nothing
+ * took the place of.
+ */
+async function deleteStaleFiles(
+	toDelete: string[] | undefined,
+	exportResults: ExportResult[],
+): Promise<void> {
+	if (toDelete === undefined || toDelete.length === 0) {
+		return
+	}
+
+	// Compared by identity instead of by path, because two spellings of a path
+	// can name the same file on a case-insensitive volume
+	const keep = new Set<string>()
+	for (const { path: resultPath, results } of exportResults) {
+		const identity = resultPath === '' ? undefined : await getFileIdentity(resultPath)
+		const staleIdentity =
+			identity === undefined && results.syncResult?.matchFilePath !== undefined
+				? await getFileIdentity(results.syncResult.matchFilePath)
+				: undefined
+
+		for (const kept of [identity, staleIdentity]) {
+			if (kept !== undefined) {
+				keep.add(kept)
+			}
+		}
+	}
+
+	for (const file of toDelete) {
+		const identity = await getFileIdentity(file)
+		if (identity !== undefined && !keep.has(identity)) {
+			await fse.rm(file, { force: true })
+		}
+	}
+}
+
+/**
+ * A string that is the same for every path that leads to one file
+ *
+ * @returns Undefined if there is no file at the path
+ */
+async function getFileIdentity(filePath: string): Promise<string | undefined> {
+	try {
+		const { dev, ino } = await fse.stat(filePath, { bigint: true })
+		return `${dev}:${ino}`
+	} catch {
+		return undefined
+	}
 }
 
 function cleanExportResults(result: ExportApplePhotoResult): ExportResults['exportResult'] {
