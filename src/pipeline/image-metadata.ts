@@ -2,6 +2,7 @@ import type { PartialDeep } from 'type-fest'
 import type { ExportOptions } from '..'
 import type { PhotoInfo } from '../aphex-swift/cli-bridge'
 import type { AphexMetadata, ImageTags, ValidateTagsResult } from '../utilities/image/tags'
+import type { ExportApplePhotoResult } from './image-export'
 import { resolveIdentifiers, resolvePhotoIdentifier } from '../aphex-swift/identifiers'
 import { mergeDefaults } from '../utilities/defaults'
 import { cloneTags, setTags, validateTags } from '../utilities/image/tags'
@@ -41,6 +42,9 @@ export const defaultManageMetadataOptions: ManageMetadataOptions = {
 	writeAphexMetadata: true,
 }
 
+/** How a photo was exported, as far as it is recorded in the exported file */
+type ExportRecord = Pick<ExportApplePhotoResult, 'exportDegraded' | 'exportEngine'>
+
 export type ManageMetadataResult = {
 	photoInfo: PhotoInfo
 	tagsToEdited: Array<keyof ImageTags> | undefined
@@ -56,9 +60,12 @@ export async function manageMetadataBatch(
 	targetFilePaths: string[],
 	{
 		exportOptions,
+		exportResults,
 		options,
 	}: {
 		exportOptions?: ExportOptions
+		/** How each photo was exported, in the order of the identifiers */
+		exportResults?: Array<ExportRecord | undefined>
 		options?: PartialDeep<ManageMetadataOptions>
 	} = {},
 ): Promise<ManageMetadataResult[]> {
@@ -76,7 +83,11 @@ export async function manageMetadataBatch(
 				throw new Error(`Missing target file path for photo "${photoInfo.uuid}"`)
 			}
 
-			return manageMetadata(photoInfo, targetFilePath, { exportOptions, options })
+			return manageMetadata(photoInfo, targetFilePath, {
+				exportOptions,
+				exportResult: exportResults?.[index],
+				options,
+			})
 		}),
 	)
 }
@@ -89,10 +100,13 @@ export async function manageMetadata(
 	targetFilePath: string,
 	{
 		exportOptions,
+		exportResult,
 		options,
 	}: {
 		/** Recorded in the exported file when `writeAphexMetadata` is on */
 		exportOptions?: ExportOptions
+		/** Recorded along with `exportOptions` */
+		exportResult?: ExportRecord
 		options?: PartialDeep<ManageMetadataOptions>
 	} = {},
 ): Promise<ManageMetadataResult> {
@@ -119,6 +133,7 @@ export async function manageMetadata(
 
 	if (exportOptions !== undefined && resolvedOptions.writeAphexMetadata) {
 		const aphexMetadata: AphexMetadata = {
+			...exportResult,
 			exportOptions,
 			photoInfo,
 		}

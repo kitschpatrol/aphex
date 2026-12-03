@@ -386,45 +386,76 @@ public func getAlbums(
 
 // MARK: - Export photos
 
+/// Why an export produced no files at all, or was cut short
+enum ExportFailure: LocalizedError {
+  case noPhotosFound
+  case nothingExported([String])
+  case stopped(String)
+
+  var errorDescription: String? {
+    switch self {
+    case .noPhotosFound:
+      return "No photos found for the provided identifiers"
+    case .nothingExported(let reasons):
+      return "Export failed. " + reasons.joined(separator: " ")
+    case .stopped(let reason):
+      return "Export stopped at a render that timed out and can't be cancelled. " + reason
+    }
+  }
+}
+
+/// Export every photo the identifiers stand for.
+///
+/// A photo that fails is skipped as long as another one succeeds. If none do, the reasons are
+/// thrown together as one error, so that a caller reading stderr gets a single message. A render
+/// that times out while running ends the export there, see `AbandonedRender`.
 func exportPhotos(
   identifiers: [String], destination: URL, albumMap: [String: String]? = nil,
   caseSensitive: Bool = false, originals: Bool = false, renderOptions: RenderOptions? = nil
-) -> [URL]? {
-  guard !identifiers.isEmpty else {
-    return nil
+) throws -> [URL] {
+  let map = albumMap ?? getAlbumPathsToUuidMap()
+  guard !identifiers.isEmpty,
+    let photos = getPhotos(identifiers: identifiers, albumMap: map, caseSensitive: caseSensitive)
+  else {
+    throw ExportFailure.noPhotosFound
   }
 
   var allUrls: [URL] = []
+  var failures: [String] = []
+  // Two photos in one export can share a title or file name
+  var usedPaths = Set<String>()
 
-  let map = albumMap ?? getAlbumPathsToUuidMap()
-  let photos = getPhotos(identifiers: identifiers, albumMap: map, caseSensitive: caseSensitive)
-
-  guard photos != nil else {
-    return nil
-  }
-
-  for photo in photos! {
+  for photo in photos {
     // Only export photo assets
     guard photo.mediaType == .image else { continue }
 
     do {
       if let exportedUrl = try exportPhotoAsset(
-        asset: photo, destination: destination, originals: originals, renderOptions: renderOptions)
+        asset: photo, destination: destination, originals: originals, renderOptions: renderOptions,
+        avoiding: usedPaths)
       {
         allUrls.append(exportedUrl)
+        usedPaths.insert(exportedUrl.path)
       }
     } catch {
-      logError(
-        "Failed to export \(cleanLocalIdentifier(photo.localIdentifier)): \(error.localizedDescription)"
-      )
+      let failure = "\(cleanLocalIdentifier(photo.localIdentifier)): \(error.localizedDescription)"
+      if AbandonedRender.isRunning {
+        throw ExportFailure.stopped(failure)
+      }
+      failures.append(failure)
     }
   }
 
-  return allUrls.isEmpty ? nil : allUrls
+  guard !allUrls.isEmpty else {
+    throw failures.isEmpty ? ExportFailure.noPhotosFound : ExportFailure.nothingExported(failures)
+  }
+
+  return allUrls
 }
 
 func exportPhotoAsset(
-  asset: PHAsset, destination: URL, originals: Bool = false, renderOptions: RenderOptions? = nil
+  asset: PHAsset, destination: URL, originals: Bool = false, renderOptions: RenderOptions? = nil,
+  avoiding usedPaths: Set<String> = []
 ) throws -> URL? {
   // Only export photo assets
   guard asset.mediaType == .image else {
@@ -482,7 +513,8 @@ func exportPhotoAsset(
       finalDestination = try generateFilename(
         for: asset,
         in: destinationDirectory,
-        uti: renderOptions.format.uniformTypeIdentifier
+        uti: renderOptions.format.uniformTypeIdentifier,
+        avoiding: usedPaths
       )
     }
 
@@ -518,7 +550,8 @@ func exportPhotoAsset(
       finalDestination = try generateFilename(
         for: asset, 
         in: destinationDirectory, 
-        uti: originalResource.uniformTypeIdentifier
+        uti: originalResource.uniformTypeIdentifier,
+        avoiding: usedPaths
       )
     }
     
@@ -573,7 +606,8 @@ func exportPhotoAsset(
         finalDestination = try generateFilename(
           for: asset, 
           in: destinationDirectory, 
-          uti: exportedUTI
+          uti: exportedUTI,
+          avoiding: usedPaths
         )
       } catch {
         exportError = error
@@ -599,7 +633,9 @@ func exportPhotoAsset(
 }
 
 // Helper function to generate a filename for an asset
-private func generateFilename(for asset: PHAsset, in directory: URL, uti: String?) throws -> URL {
+private func generateFilename(
+  for asset: PHAsset, in directory: URL, uti: String?, avoiding usedPaths: Set<String> = []
+) throws -> URL {
   // Only handle photo assets
   guard asset.mediaType == .image else {
     throw NSError(
@@ -634,9 +670,15 @@ private func generateFilename(for asset: PHAsset, in directory: URL, uti: String
   let fileExtension = uti.flatMap { utiToFileExtension($0) } ?? "jpeg"
 
   // Construct final filename with extension
-  let filename = "\(cleanBase).\(fileExtension)"
+  let candidate = directory.appendingPathComponent("\(cleanBase).\(fileExtension)")
 
-  return directory.appendingPathComponent(filename)
+  // Keep a photo from overwriting an earlier one of the same name in this export, by adding the
+  // end of its identifier
+  guard usedPaths.contains(candidate.path) else {
+    return candidate
+  }
+  let fragment = cleanLocalIdentifier(asset.localIdentifier).suffix(8)
+  return directory.appendingPathComponent("\(cleanBase)-\(fragment).\(fileExtension)")
 }
 
 // Helper function to map UTI (Uniform Type Identifier) to file extension

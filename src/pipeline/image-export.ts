@@ -15,10 +15,13 @@ import { hasAlpha } from '../utilities/image/image'
 import { lookupImageMimeType } from '../utilities/image/mime'
 import { log } from '../utilities/log'
 import { exportViaAppleScript } from './engines/applescript'
-import { exportViaAppleScriptGui } from './engines/applescript-gui'
+import {
+	exportViaAppleScriptGui,
+	getAppleScriptGuiOptionsForRender,
+} from './engines/applescript-gui'
 import { exportViaFileSystem } from './engines/file-system'
 import { exportViaSwiftPhotoKit } from './engines/swift-photokit'
-import { exportViaSwiftRender } from './engines/swift-render'
+import { assertValidSwiftRenderOptions, exportViaSwiftRender } from './engines/swift-render'
 
 /**
  * A way of getting an image file out of the Photos.app library.
@@ -96,6 +99,13 @@ export type ExportApplePhotoOptions = {
 }
 
 export type ExportApplePhotoResult = {
+	/**
+	 * Whether the file falls short of what the options asked for. That happens
+	 * when a render fails and the Photos.app GUI, which takes over, can't do the
+	 * same: it flattens transparency onto white, and has fewer choices of JPEG
+	 * quality and size. A sync exports such a photo again the next time.
+	 */
+	exportDegraded: boolean
 	/**
 	 * The engine that produced the file. Differs from the configured one if that
 	 * failed and another took over.
@@ -217,18 +227,25 @@ export async function exportApplePhotos(
 	options?: PartialDeep<ExportApplePhotoOptions>,
 ): Promise<ExportApplePhotoResult[]> {
 	const resolvedOptions = mergeDefaults(options, defaultExportApplePhotoOptions)
+	// A mistake in these would otherwise send every photo to the GUI fallback
+	assertValidSwiftRenderOptions(resolvedOptions.swiftRenderOptions)
 	const photoInfos = await resolveIdentifiers(identifiers)
 	const exportedPhotos: ExportApplePhotoResult[] = []
 
 	// TODO batch / album optimization...
 	for (const photoInfo of photoInfos) {
-		const { engine, path: exportedPath } = await exportPhotoWithEngine(
+		const {
+			degraded,
+			engine,
+			path: exportedPath,
+		} = await exportPhotoWithEngine(
 			photoInfo,
 			await getEngineForPhoto(photoInfo, resolvedOptions),
 			resolvedOptions,
 		)
 
 		const exportedPhoto: ExportApplePhotoResult = {
+			exportDegraded: degraded,
 			exportEngine: engine,
 			exportOptions: resolvedOptions,
 			path: exportedPath,
@@ -261,61 +278,107 @@ export async function exportApplePhotos(
 
 /**
  * Returns the engine along with the path, since an engine can fall back to
- * another one
+ * another one, and whether that left the file short of what the options ask
+ * for
  */
 async function exportPhotoWithEngine(
 	photoInfo: PhotoInfo,
 	engine: ExportEngine,
 	options: ExportApplePhotoOptions,
-): Promise<{ engine: ExportEngine; path: string }> {
+): Promise<{ degraded: boolean; engine: ExportEngine; path: string }> {
 	switch (engine) {
 		case 'applescript': {
-			return { engine, path: await exportViaAppleScript(photoInfo.uuid) }
+			return { degraded: false, engine, path: await exportViaAppleScript(photoInfo.uuid) }
 		}
 
 		case 'file-system': {
-			return { engine, path: await exportViaFileSystem(photoInfo) }
+			return { degraded: false, engine, path: await exportViaFileSystem(photoInfo) }
 		}
 
 		case 'photos-gui': {
-			const [exportedPath] = await exportViaAppleScriptGui(
-				photoInfo.uuid,
-				options.appleScriptGuiOptions,
-			)
-
-			if (exportedPath === undefined) {
-				throw new Error(`Photos GUI export returned no files for photo "${photoInfo.uuid}"`)
+			return {
+				degraded: false,
+				engine,
+				path: await exportViaPhotosGui(photoInfo, options.appleScriptGuiOptions),
 			}
-
-			// TODO necessary?
-			// Copy relevant metadata from the original photo since photos-gui doesn't preserve it
-			// await cloneTags(photoInfo.original.filePath, exportedPath, [
-			// 	'credit',
-			// 	'creator',
-			// 	'preservedFileName',
-			// ])
-			return { engine, path: exportedPath }
 		}
 
 		case 'swift-photokit': {
-			return { engine, path: await exportViaSwiftPhotoKit(photoInfo.uuid) }
+			return { degraded: false, engine, path: await exportViaSwiftPhotoKit(photoInfo.uuid) }
 		}
 
 		case 'swift-render': {
 			try {
 				return {
+					degraded: false,
 					engine,
 					path: await exportViaSwiftRender(photoInfo.uuid, options.swiftRenderOptions),
 				}
 			} catch (error) {
-				// Rendering depends on private Photos APIs that a macOS update can
-				// break, the GUI gives the same result the slow way
-				log.warn(
-					`Rendering photo "${photoInfo.title ?? photoInfo.uuid}" failed, falling back to the Photos.app GUI: ${error instanceof Error ? error.message : String(error)}`,
-				)
-				return exportPhotoWithEngine(photoInfo, 'photos-gui', options)
+				return exportViaPhotosGuiInsteadOfRender(photoInfo, options, error)
 			}
 		}
+	}
+}
+
+async function exportViaPhotosGui(
+	photoInfo: PhotoInfo,
+	guiOptions: PartialDeep<ExportViaAppleScriptGuiOptions>,
+): Promise<string> {
+	const [exportedPath] = await exportViaAppleScriptGui(photoInfo.uuid, guiOptions)
+
+	if (exportedPath === undefined) {
+		throw new Error(`Photos GUI export returned no files for photo "${photoInfo.uuid}"`)
+	}
+
+	// TODO necessary?
+	// Copy relevant metadata from the original photo since photos-gui doesn't preserve it
+	// await cloneTags(photoInfo.original.filePath, exportedPath, [
+	// 	'credit',
+	// 	'creator',
+	// 	'preservedFileName',
+	// ])
+	return exportedPath
+}
+
+/**
+ * Export a photo that failed to render through the Photos.app GUI instead.
+ *
+ * Rendering depends on private Photos APIs that a macOS update can break. The
+ * export sheet drives the same renderer the slow way, so it is set up to match
+ * the render options instead of `appleScriptGuiOptions`, which only supply the
+ * settings that have no counterpart, like file naming.
+ */
+async function exportViaPhotosGuiInsteadOfRender(
+	photoInfo: PhotoInfo,
+	options: ExportApplePhotoOptions,
+	renderError: unknown,
+): Promise<{ degraded: boolean; engine: ExportEngine; path: string }> {
+	const { exact, options: guiOptions } = getAppleScriptGuiOptionsForRender(
+		options.swiftRenderOptions,
+	)
+	const flattened =
+		rendersTransparency(options.swiftRenderOptions) && (await originalHasTransparency(photoInfo))
+
+	const shortfall = [
+		...(flattened ? ['its transparency is flattened onto white'] : []),
+		...(exact ? [] : ['the size or JPEG quality is only approximate']),
+	]
+	log.warn(
+		`Rendering photo "${photoInfo.title ?? photoInfo.uuid}" failed, falling back to the Photos.app GUI: ${renderError instanceof Error ? renderError.message : String(renderError)}${
+			shortfall.length === 0
+				? ''
+				: ` The GUI can't match the render options: ${shortfall.join(', and ')}. The photo will be exported again on the next sync.`
+		}`,
+	)
+
+	return {
+		degraded: shortfall.length > 0,
+		engine: 'photos-gui',
+		path: await exportViaPhotosGui(photoInfo, {
+			...options.appleScriptGuiOptions,
+			...guiOptions,
+		}),
 	}
 }
 
@@ -420,7 +483,7 @@ async function getEngineForPhoto(
 
 	// Has edits. The edited file in the library is always opaque, so whether the
 	// photo has transparency has to come from the original
-	const alpha = await hasAlpha(photoInfo.original.filePath)
+	const alpha = await originalHasTransparency(photoInfo)
 
 	const type = lookupImageMimeType(photoInfo.edited.filePath, true)
 	// TODO get MIME from contentType field?
@@ -447,6 +510,22 @@ async function getEngineForPhoto(
 	}
 
 	return engine
+}
+
+/**
+ * Whether a photo's original has transparency. An original that can't be
+ * inspected, such as a camera raw format ImageMagick doesn't know, is taken to
+ * have none, so that it doesn't stop the export.
+ */
+async function originalHasTransparency(photoInfo: PhotoInfo): Promise<boolean> {
+	try {
+		return await hasAlpha(photoInfo.original.filePath)
+	} catch (error) {
+		log.debug(
+			`Could not check "${photoInfo.original.fileName}" for transparency, assuming it has none: ${error instanceof Error ? error.message : String(error)}`,
+		)
+		return false
+	}
 }
 
 /**

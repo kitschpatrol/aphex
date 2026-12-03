@@ -15,8 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Export edited photos, and unedited RAW, PNG, PSD, and TIFF photos, through `swift-render` by default instead of `photos-gui`. The pixels are the same, exports are several times faster, and Photos.app no longer takes over the screen. If a render fails, Aphex logs a warning and falls back to `photos-gui`.
-- Keep the transparency of edited PNG and TIFF photos by default, where it was previously flattened onto white. Transparency in an edited photo is now detected from its original, and `engineEditedAlpha` defaults to `swift-render`.
+- Export edited photos, and unedited RAW, PNG, PSD, and TIFF photos, through `swift-render` by default instead of `photos-gui`. The pixels are the same, exports are several times faster, and Photos.app no longer takes over the screen. If a render fails, Aphex logs a warning and exports the photo through `photos-gui` with matching settings.
+- Delete out-of-date exports at the end of a successful sync instead of at its start, so that a run that fails partway leaves the existing exports in place.
+- Record the engine that produced a file in its metadata. An export that fell short of its options, because a render failed and the Photos.app GUI couldn't do the same, is exported again on the next sync.
+- Keep the transparency of edited photos by default, where it was previously flattened onto white. Transparency in an edited photo is now detected from its original, and `engineEditedAlpha` defaults to `swift-render`.
 - Export photos again on the first sync after upgrading, because the export options recorded in existing exports no longer match.
 - Ship a notarized `aphex-swift` binary.
 
@@ -27,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skip the transparency check for camera raw photos, which failed unless ImageMagick had a raw delegate installed.
 - Return the file Photos.app actually wrote from the `applescript` engine, which names its JPEG after the original with a `.jpeg` extension. The returned path didn't exist unless the original already had that extension.
 - Export the original file from the `applescript` engine when asked to. The request was phrased in a way Photos.app ignores, so a rendered JPEG came out regardless.
+- Keep photos that share a title or file name from overwriting each other when `aphex export` exports them together. The later one now gets the end of its UUID added to its name.
+- Report why an `aphex export` failed, instead of a generic message.
+- Pass identifiers containing characters such as `$`, `#`, `~`, and parentheses correctly in interactive sessions.
+- Close the Photos.app export dialogs when a `photos-gui` export fails. They were left open, and every later export failed until someone closed them.
+- Stop a render that timed out. It kept running in the background of an interactive session, where it could disturb later renders. The session now ends itself, and the library starts a new one for the commands that were waiting.
 
 ### Documentation
 
