@@ -5,6 +5,41 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Export edited photos at the full quality of File → Export in Photos.app, without automating its GUI. `aphex export --format` renders a photo and its edits again from the original image as JPEG, PNG, TIFF, or HEIC, with options for JPEG quality, TIFF bit depth, color profile, maximum size, and metadata.
+- Add the `swift-render` export engine, configured through `exportOptions.swiftRenderOptions`, which brings the same rendering to the TypeScript library.
+- Keep the transparency of edited photos, which Photos.app flattens onto white. `--preserve-alpha` (`preserveAlpha`) keeps the alpha channel in PNG and TIFF files, and `--background` (`background`) flattens onto a color of your choosing instead.
+
+### Changed
+
+- Export edited photos, and unedited RAW, PNG, PSD, and TIFF photos, through `swift-render` by default instead of `photos-gui`. The pixels are the same, exports are several times faster, and Photos.app no longer takes over the screen. If a render fails, Aphex logs a warning and falls back to `photos-gui`.
+- Keep the transparency of edited PNG and TIFF photos by default, where it was previously flattened onto white. Transparency in an edited photo is now detected from its original, and `engineEditedAlpha` defaults to `swift-render`.
+- Export photos again on the first sync after upgrading, because the export options recorded in existing exports no longer match.
+- Ship a notarized `aphex-swift` binary.
+
+### Fixed
+
+- Fail with an error naming the stalled step, instead of hanging, when the `photos-gui` engine can't find a control in Photos.app within 15 seconds. Unknown UUIDs and empty albums now raise errors too.
+- Honor `tiffBitDepth: 16` in the `photos-gui` engine. The "16 Bit" checkbox was never ticked, so TIFF exports were always 8 bit.
+- Skip the transparency check for camera raw photos, which failed unless ImageMagick had a raw delegate installed.
+
+### Documentation
+
+- Document the export engines, the render and transparency options, and how rendering works in both readmes.
+- Describe every export, metadata, and sync option, and the photo and album types, in JSDoc.
+- Correct the readme's example results and tool requirements, and its claim that exports never write to the library: `metadataOptions.syncToEdited` copies tags onto the edited image stored in the library.
+
+### Maintenance
+
+- Add `scripts/render-audit.ts`, which exports an album through both `swift-render` and `photos-gui` and compares the files, for checking the private Photos APIs after a macOS update.
+- Allow building without the Developer ID certificate by signing ad hoc with `APHEX_CODESIGN_IDENTITY=-`.
+- Draft changelog entries with chagent and notarize the binary as part of releases.
+- Refresh dependencies, including exiftool-vendored 39.4 and type-fest 6, and update pnpm to 12.25.1 along with shared-config, tsdown, and Vitest.
+- Update the dependency-update and repository-metadata workflows.
+
 ## [0.1.6] - 2026-11-01
 
 ### Maintenance
@@ -121,3 +156,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.1.4]: https://github.com/kitschpatrol/aphex/compare/v0.1.3...v0.1.4
 [0.1.5]: https://github.com/kitschpatrol/aphex/compare/v0.1.4...v0.1.5
 [0.1.6]: https://github.com/kitschpatrol/aphex/compare/v0.1.5...v0.1.6
+[Unreleased]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...HEAD
