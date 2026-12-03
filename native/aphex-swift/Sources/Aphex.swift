@@ -302,16 +302,17 @@ struct Export: ParsableCommand {
         let expandedPath = NSString(string: destinationPath).expandingTildeInPath
         let destinationURL = URL(fileURLWithPath: expandedPath)
 
-        guard
-            let exportedURLs = exportPhotos(
+        let exportedURLs: [URL]
+        do {
+            exportedURLs = try exportPhotos(
                 identifiers: identifiers,
                 destination: destinationURL,
                 caseSensitive: caseSensitive,
                 originals: originals,
                 renderOptions: renderOptions
             )
-        else {
-            throw ValidationError("No photos found for the provided identifiers or export failed")
+        } catch {
+            throw ValidationError(error.localizedDescription)
         }
 
         let exportedPaths = exportedURLs.map { $0.path }
