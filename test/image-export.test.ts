@@ -1,4 +1,5 @@
 import { describe, expect } from 'vitest'
+import { exportPhoto } from '../src/index'
 import { exportApplePhoto } from '../src/pipeline/image-export'
 import { processPhotos } from '../src/pipeline/image-process'
 import { getSamplePhotoUuid } from './utilities/photos'
@@ -32,6 +33,33 @@ describe('export engine selection', () => {
 			const result = await exportApplePhoto(uuid, tempDirectory)
 			expect(result.exportEngine).toBe('swift-render')
 			expect(result.path.endsWith('.png')).toBe(true)
+		},
+	)
+})
+
+describe('sync', () => {
+	tempDirectoryFixture(
+		'skips a photo already exported with the same options',
+		{ timeout: 120_000 },
+		async ({ tempDirectory }) => {
+			const uuid = await getSamplePhotoUuid(true)
+			// Leave the files in the Photos.app library alone
+			const options = {
+				metadataOptions: { syncToEdited: false },
+				processOptions: 'disabled',
+			} as const
+
+			const first = await exportPhoto(uuid, tempDirectory, options)
+			const second = await exportPhoto(uuid, tempDirectory, options)
+			const third = await exportPhoto(uuid, tempDirectory, {
+				...options,
+				exportOptions: { swiftRenderOptions: { maxWidth: 64 } },
+			})
+
+			expect(first.results.syncResult?.status).toBe('new')
+			expect(second.results.syncResult?.status).toBe('unchanged')
+			expect(second.path).toBe(first.path)
+			expect(third.results.syncResult?.status).toBe('changed')
 		},
 	)
 })
