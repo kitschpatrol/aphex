@@ -16,7 +16,10 @@ type PendingRequest = {
 	resolve: (value: string) => void
 }
 
-const SHELL_SPECIAL_CHARS_REGEX = /[\s'"\\]/v
+// Characters that mean nothing to a shell. Anything else could be expanded or cut
+// short when the interactive session splits a command line back into arguments:
+// a `$`, a `~`, a `*`, or a `#`, which starts a comment.
+const SHELL_SAFE_REGEX = /^[\w\-.\/:=+,%@]+$/v
 
 let interactiveProcess: ChildProcess | undefined
 let currentRequest: PendingRequest | undefined
@@ -187,15 +190,12 @@ async function executeInteractiveCommand(command: string): Promise<string> {
 
 /**
  * Escape and join arguments into a single command string for interactive mode.
- * Arguments with spaces or special characters are quoted.
+ * Any argument that isn't plainly safe is wrapped in single quotes, which a
+ * shell takes literally.
  */
 function escapeCommand(args: string[]): string {
 	return args
-		.map((arg) =>
-			// If the argument contains spaces, quotes, or backslashes, wrap in single quotes
-			// and escape any existing single quotes
-			SHELL_SPECIAL_CHARS_REGEX.test(arg) ? `'${arg.replaceAll("'", String.raw`'\''`)}'` : arg,
-		)
+		.map((arg) => (SHELL_SAFE_REGEX.test(arg) ? arg : `'${arg.replaceAll("'", String.raw`'\''`)}'`))
 		.join(' ')
 }
 
@@ -566,6 +566,8 @@ export type AphexRenderOptions = {
 	quality?: number
 }
 
+const LEADING_HASH_REGEX = /^#/v
+
 function getRenderArguments(options: AphexRenderOptions): string[] {
 	const {
 		background,
@@ -588,12 +590,15 @@ function getRenderArguments(options: AphexRenderOptions): string[] {
 		...(colorProfile === undefined ? [] : ['--color-profile', colorProfile]),
 		...(quality !== undefined && format === 'jpeg' ? ['--quality', String(quality)] : []),
 		...(bitDepth !== undefined && format === 'tiff' ? ['--bit-depth', String(bitDepth)] : []),
-		...(maxWidth === undefined ? [] : ['--max-width', String(maxWidth)]),
-		...(maxHeight === undefined ? [] : ['--max-height', String(maxHeight)]),
+		// Whole pixels only. Rounding down keeps the result within the limit.
+		...(maxWidth === undefined ? [] : ['--max-width', String(Math.floor(maxWidth))]),
+		...(maxHeight === undefined ? [] : ['--max-height', String(Math.floor(maxHeight))]),
 		...(includeMetadata === true ? ['--include-metadata'] : []),
 		...(includeLocation === true ? ['--include-location'] : []),
 		// A background wins, since the two can't be combined
-		...(background === undefined ? [] : ['--background', background]),
+		...(background === undefined
+			? []
+			: ['--background', background.replace(LEADING_HASH_REGEX, '')]),
 		...(preserveAlpha === true && background === undefined && canHoldAlpha
 			? ['--preserve-alpha']
 			: []),

@@ -18,7 +18,7 @@ import { exportViaAppleScript } from './engines/applescript'
 import { exportViaAppleScriptGui } from './engines/applescript-gui'
 import { exportViaFileSystem } from './engines/file-system'
 import { exportViaSwiftPhotoKit } from './engines/swift-photokit'
-import { exportViaSwiftRender } from './engines/swift-render'
+import { assertValidSwiftRenderOptions, exportViaSwiftRender } from './engines/swift-render'
 
 /**
  * A way of getting an image file out of the Photos.app library.
@@ -217,6 +217,8 @@ export async function exportApplePhotos(
 	options?: PartialDeep<ExportApplePhotoOptions>,
 ): Promise<ExportApplePhotoResult[]> {
 	const resolvedOptions = mergeDefaults(options, defaultExportApplePhotoOptions)
+	// A mistake in these would otherwise send every photo to the GUI fallback
+	assertValidSwiftRenderOptions(resolvedOptions.swiftRenderOptions)
 	const photoInfos = await resolveIdentifiers(identifiers)
 	const exportedPhotos: ExportApplePhotoResult[] = []
 
@@ -420,7 +422,7 @@ async function getEngineForPhoto(
 
 	// Has edits. The edited file in the library is always opaque, so whether the
 	// photo has transparency has to come from the original
-	const alpha = await hasAlpha(photoInfo.original.filePath)
+	const alpha = await originalHasTransparency(photoInfo)
 
 	const type = lookupImageMimeType(photoInfo.edited.filePath, true)
 	// TODO get MIME from contentType field?
@@ -447,6 +449,22 @@ async function getEngineForPhoto(
 	}
 
 	return engine
+}
+
+/**
+ * Whether an edited photo's original has transparency. An original that can't
+ * be inspected, such as a camera raw format ImageMagick doesn't know, is taken
+ * to have none, so that it doesn't stop the export.
+ */
+async function originalHasTransparency(photoInfo: PhotoInfo): Promise<boolean> {
+	try {
+		return await hasAlpha(photoInfo.original.filePath)
+	} catch (error) {
+		log.debug(
+			`Could not check "${photoInfo.original.fileName}" for transparency, assuming it has none: ${error instanceof Error ? error.message : String(error)}`,
+		)
+		return false
+	}
 }
 
 /**

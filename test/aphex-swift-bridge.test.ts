@@ -1,6 +1,12 @@
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { aphexAlbumInfo, aphexExport, aphexPhotoInfo } from '../src/aphex-swift/cli-bridge'
+import {
+	aphexAlbumInfo,
+	aphexExport,
+	aphexPhotoInfo,
+	interactiveSessionStart,
+	interactiveSessionStop,
+} from '../src/aphex-swift/cli-bridge'
 import { tempDirectoryFixture } from './utilities/temp-directory'
 
 // Assumes your system library:
@@ -88,6 +94,56 @@ describe('aphex-swift-bridge', () => {
 			})
 			expect(exportReport.length).toBe(1)
 			expect(path.extname(exportReport.at(0)!)).toBe('.tiff')
+		},
+	)
+})
+
+describe('aphex-swift-bridge interactive session', () => {
+	tempDirectoryFixture(
+		'keeps replies matched to requests after a failure',
+		{ timeout: 60_000 },
+		async ({ tempDirectory }) => {
+			const [first, second] = await aphexPhotoInfo('/Favorites')
+			expect(first).toBeDefined()
+			expect(second).toBeDefined()
+
+			await interactiveSessionStart()
+			try {
+				// A failing command with another one queued right behind it
+				const [failed, queued] = await Promise.allSettled([
+					aphexExport(first!.uuid, path.join(tempDirectory, 'missing-directory')),
+					aphexPhotoInfo(second!.uuid),
+				])
+
+				expect(failed.status).toBe('rejected')
+				expect(queued.status).toBe('fulfilled')
+				expect(queued.status === 'fulfilled' && queued.value.at(0)?.uuid).toBe(second!.uuid)
+
+				const next = await aphexPhotoInfo(first!.uuid)
+				expect(next.at(0)?.uuid).toBe(first!.uuid)
+			} finally {
+				await interactiveSessionStop()
+			}
+		},
+	)
+
+	tempDirectoryFixture(
+		'passes arguments a shell would act on',
+		{ timeout: 60_000 },
+		async ({ tempDirectory }) => {
+			const [photoInfo] = await aphexPhotoInfo('/Favorites')
+			expect(photoInfo).toBeDefined()
+
+			await interactiveSessionStart()
+			try {
+				// A leading hash would start a comment
+				const exportReport = await aphexExport(photoInfo!.uuid, tempDirectory, {
+					render: { background: '#ff8800', format: 'png' },
+				})
+				expect(exportReport.length).toBe(1)
+			} finally {
+				await interactiveSessionStop()
+			}
 		},
 	)
 })

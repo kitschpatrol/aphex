@@ -1,4 +1,5 @@
 import type { PartialDeep } from 'type-fest'
+import fse from 'fs-extra'
 import type { AphexRenderOptions } from '../../aphex-swift/cli-bridge'
 import { aphexExport } from '../../aphex-swift/cli-bridge'
 import { mergeDefaults } from '../../utilities/defaults'
@@ -43,6 +44,37 @@ const defaultExportViaSwiftRenderOptions: ExportViaSwiftRenderOptions = {
 	quality: 0.75,
 }
 
+const HEX_COLOR_REGEX = /^#?[\da-f]{6}$/iv
+
+/**
+ * Check render options before anything is exported with them. A bad value would
+ * otherwise only show up as a failed render, one photo at a time.
+ *
+ * @throws {TypeError} Naming the option that is wrong
+ */
+export function assertValidSwiftRenderOptions(options: ExportViaSwiftRenderOptions): void {
+	const { background, maxHeight, maxWidth, quality } = options
+
+	if (!(quality >= 0) || !(quality <= 1)) {
+		throw new TypeError(`swiftRenderOptions.quality must be from 0 to 1, got ${String(quality)}`)
+	}
+
+	for (const [name, value] of [
+		['maxWidth', maxWidth],
+		['maxHeight', maxHeight],
+	] as const) {
+		if (value !== undefined && !(value >= 1)) {
+			throw new TypeError(`swiftRenderOptions.${name} must be at least 1, got ${String(value)}`)
+		}
+	}
+
+	if (background !== undefined && !HEX_COLOR_REGEX.test(background)) {
+		throw new TypeError(
+			`swiftRenderOptions.background must be six hexadecimal digits like "ff8800", got "${background}"`,
+		)
+	}
+}
+
 /**
  * Export a photo by re-rendering it, and any edits made to it in Photos.app, at
  * full quality via the aphex-swift command line tool.
@@ -60,19 +92,23 @@ export async function exportViaSwiftRender(
 	photoUuid: string,
 	options?: PartialDeep<ExportViaSwiftRenderOptions>,
 ): Promise<string> {
+	const resolvedOptions = mergeDefaults(options, defaultExportViaSwiftRenderOptions)
+	assertValidSwiftRenderOptions(resolvedOptions)
+	const { background, maxHeight, maxWidth, ...rest } = resolvedOptions
+
 	const tempDirectory = await getTempDirectory('engine', 'swift-render')
-	const { background, maxHeight, maxWidth, ...rest } = mergeDefaults(
-		options,
-		defaultExportViaSwiftRenderOptions,
-	)
+	try {
+		const [result] = await aphexExport(photoUuid, tempDirectory, {
+			render: { ...rest, background, maxHeight, maxWidth },
+		})
 
-	const [result] = await aphexExport(photoUuid, tempDirectory, {
-		render: { ...rest, background, maxHeight, maxWidth },
-	})
+		if (result === undefined) {
+			throw new Error(`Export via render returned no files for photo "${photoUuid}"`)
+		}
 
-	if (result === undefined) {
-		throw new Error(`Export via render returned no files for photo "${photoUuid}"`)
+		return result
+	} catch (error) {
+		await fse.rm(tempDirectory, { force: true, recursive: true })
+		throw error
 	}
-
-	return result
 }

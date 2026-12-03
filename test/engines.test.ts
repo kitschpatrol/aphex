@@ -54,6 +54,18 @@ describe('export engines', () => {
 		await fs.rm(path.dirname(result), { recursive: true })
 	})
 
+	it('rejects invalid swift render options before rendering', async () => {
+		await expect(
+			exportViaSwiftRender('00000000-0000-0000-0000-000000000000', { quality: 90 }),
+		).rejects.toThrow('quality')
+		await expect(
+			exportViaSwiftRender('00000000-0000-0000-0000-000000000000', { background: 'orange' }),
+		).rejects.toThrow('background')
+		await expect(
+			exportViaSwiftRender('00000000-0000-0000-0000-000000000000', { maxWidth: 0 }),
+		).rejects.toThrow('maxWidth')
+	})
+
 	// Needs an edited favorite whose original has transparency, skipped otherwise
 	it('handles transparency via swift render', { timeout: 120_000 }, async ({ skip }) => {
 		const uuid = await getSampleTransparentPhotoUuid()
