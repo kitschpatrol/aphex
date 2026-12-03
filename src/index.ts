@@ -46,8 +46,8 @@ export type { ImageMimeType } from './utilities/image/mime'
 export { setLogger } from './utilities/log'
 
 /**
- * Helper for deep merging ExportOptions object against library defaults.
- * Exported for unplugin-aphex.
+ * Fill in everything a partial `ExportOptions` object leaves out with the
+ * library defaults. Exported for unplugin-aphex.
  */
 export function mergeDefaultExportOptions(
 	options: PartialDeep<ExportOptions> | undefined,
@@ -55,10 +55,30 @@ export function mergeDefaultExportOptions(
 	return mergeDefaults(options, defaultExportOptions)
 }
 
+/**
+ * Everything that controls an export, one group of options per stage. Every
+ * stage but the export itself can be skipped by passing `'disabled'`.
+ */
 export type ExportOptions = {
+	/**
+	 * How photos are read out of the Photos.app library, and how the exported
+	 * files are named.
+	 */
 	exportOptions: ExportApplePhotoOptions
+	/**
+	 * Which metadata is carried over to the exported files, and whether it is
+	 * validated.
+	 */
 	metadataOptions: 'disabled' | ManageMetadataOptions
+	/**
+	 * Resizing, compression, and color profile normalization of the exported
+	 * files.
+	 */
 	processOptions: 'disabled' | ProcessImageOptions
+	/**
+	 * Skipping photos whose exported file is already up to date, and deleting
+	 * files that are out of date.
+	 */
 	syncOptions: 'disabled' | SyncOptions
 }
 
@@ -84,8 +104,11 @@ export const defaultExportOptions: ExportOptions = {
 	syncOptions: defaultSyncOptions,
 }
 
-/** Some fields omitted for relevance... */
-
+/**
+ * What each stage did for one photo. A stage that was disabled, or skipped
+ * because the photo was already up to date, is `undefined`. Fields that
+ * `ExportResult` already carries are left out.
+ */
 type ExportResults = {
 	exportResult:
 		Simplify<Omit<ExportApplePhotoResult, 'exportOptions' | 'path' | 'photoInfo'>> | undefined
@@ -95,15 +118,32 @@ type ExportResults = {
 	syncResult: Simplify<Omit<SyncResult['plan'][number], 'photoInfo'>> | undefined
 }
 
+/**
+ * The outcome of exporting one photo.
+ */
 export type ExportResult = {
+	/**
+	 * The options the export ran with, defaults included.
+	 */
 	options: ExportOptions
+	/**
+	 * Where the exported file is. For a photo that was already up to date, this
+	 * is the existing file.
+	 */
 	path: string
 	photoInfo: PhotoInfo
 	results: ExportResults
 }
 
 /**
- * Export a single photo
+ * Export a single photo from the Photos.app library to a directory.
+ *
+ * @param identifier A photo's UUID, a path like `Album/Title` or
+ *   `Folder/Album/IMG_1234.jpeg`, or a `PhotoInfo` from `getPhotoInfo`.
+ * @param destinationDirectory Created if it doesn't exist. A leading `~` is
+ *   expanded.
+ * @param options Anything left out falls back to the library defaults.
+ * @throws {Error} If the identifier matches no photo, or more than one.
  */
 export async function exportPhoto(
 	identifier: PhotoInfo | string,
@@ -117,7 +157,23 @@ export async function exportPhoto(
 }
 
 /**
- * Export photos
+ * Export any number of photos and albums from the Photos.app library to a
+ * directory.
+ *
+ * Each photo goes through the stages that are enabled in `options`: checking
+ * whether an up-to-date export already exists, exporting from Photos.app,
+ * processing, and writing metadata.
+ *
+ * @param identifiers Any mix of photo and album identifiers: UUIDs, paths like
+ *   `Album/Title` or `Folder/Album`, and `PhotoInfo` or `AlbumInfo` objects. An
+ *   album stands for every photo in it.
+ * @param destinationDirectory Created if it doesn't exist. A leading `~` is
+ *   expanded.
+ * @param options Anything left out falls back to the library defaults.
+ *
+ * @returns One result per photo, in a flat list. A photo that is identified
+ *   more than once is exported once.
+ * @throws {Error} If the identifiers match no photos.
  */
 export async function exportPhotos(
 	identifiers: Array<AlbumInfo | PhotoInfo | string>,

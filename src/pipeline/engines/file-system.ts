@@ -5,8 +5,11 @@ import { aphexPhotoInfo, isPhotoInfo } from '../../aphex-swift/cli-bridge'
 import { getTempDirectory } from '../../utilities/file'
 
 /**
- * Export a photo via direct file system copy of the original or edited file to
- * a temporary directory Clean up and move the file as needed afterwards
+ * Export a photo by copying its file straight out of the Photos.app library
+ * folder: the edited image if the photo has edits, the original otherwise.
+ *
+ * @returns The path of the copy, in a new temporary directory. Move it and
+ *   remove the directory afterwards.
  */
 export async function exportViaFileSystem(
 	photoUuid: PhotoInfo | string,

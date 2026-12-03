@@ -37,7 +37,7 @@ export async function resolveIdentifiers(
 }
 
 /**
- * Albums
+ * Get album info if needed, and throw errors if it's not exactly one album
  */
 export async function resolveAlbumIdentifier(identifier: AlbumInfo | string): Promise<AlbumInfo> {
 	if (isAlbumInfo(identifier)) {

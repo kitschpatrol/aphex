@@ -73,7 +73,7 @@ export async function resizePngToFit(
 }
 
 /**
- * Resize a PNG image to fit within a maximum width and height
+ * Convert an image to a JPEG
  */
 export async function convertToJpeg(
 	sourceImagePath: string,
