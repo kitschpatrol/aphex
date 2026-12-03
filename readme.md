@@ -38,7 +38,7 @@ It makes it simple to export high-quality versions of specific photos or albums 
 
 I created this library for integration in static website content management asset pipelines, and to attempt to work around some issues related to [exporting high-quality versions of edited images](https://github.com/RhetTbull/osxphotos/discussions/1522) from the Photos.app library. (See the [unplugin-aphex](https://github.com/kitschpatrol/unplugin-aphex) project for an additional layer of integration with various build tools, and the [vscode-aphex-preview](https://github.com/kitschpatrol/vscode-aphex-preview) plugin for hover previews of Aphex links in VS Code.)
 
-This repository also embeds the `aphex-swift` CLI project, which provides a minimal and performant wrapper around parts of Apple's PhotoKit framework. It's not really intended for direct use beyond querying the Photos library and simple exports. It provides just enough functionality to support the parts of the methods provided by the `aphex` TypeScript library that can only be implemented natively.
+This repository also embeds the `aphex-swift` CLI project, which provides a minimal and performant wrapper around parts of Apple's PhotoKit framework, and around the private frameworks Photos.app renders edited photos with. It's not really intended for direct use beyond querying the Photos library and exporting from it. It provides just enough functionality to support the parts of the methods provided by the `aphex` TypeScript library that can only be implemented natively.
 
 <!-- /* spell-checker:disable */  -->
 
@@ -84,11 +84,11 @@ brew install libavif mozjpeg imagemagick webp dssim ffmpeg guetzli oxipng
 | `webp`        | WebP encoding (lossy, lossless, and near-lossless)                        |
 | `oxipng`      | PNG optimization                                                          |
 | `guetzli`     | High-quality JPEG recompression (used when size budgets require)          |
-| `imagemagick` | General-purpose conversion and color profile handling                     |
+| `imagemagick` | General-purpose conversion, color profile handling, transparency checks   |
 | `ffmpeg`      | Media probing used by some conversion paths                               |
 | `dssim`       | Perceptual similarity metrics (only needed if `logSimilarity` is enabled) |
 
-If you skip image processing (`processOptions: 'disabled'`) you can omit these.
+If you skip image processing (`processOptions: 'disabled'`) you can omit all of these but `imagemagick`, which is also used to check whether a photo has transparency when picking an export engine.
 
 #### CLI installation
 
@@ -182,7 +182,7 @@ The `options` parameter accepts a deeply partial `ExportOptions` object. All fie
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `exportOptions`   | Controls which [export engine](#export-engines) is used per image type, file naming conventions (sluggify, UUID fragment, extension normalization), and the render settings of the `swift-render` and `photos-gui` engines.                                                                                                                                 |
 | `processOptions`  | Controls image processing: color profile normalization (`preserveColorProfiles`, `defaultColorProfile`), compression format and quality (`lossyFormat`, `lossyQuality`, `losslessFormat`), max dimensions and file size (`maxDimensionsPixels`, `maxFileSizeBytes`), and format passthrough (`passthroughFormats`). Set to `'disabled'` to skip processing. |
-| `metadataOptions` | Controls metadata written to exported images (creator, credit, description, label). Set to `'disabled'` to skip metadata management.                                                                                                                                                                                                                        |
+| `metadataOptions` | Controls which XMP tags are copied from a photo's original file to the exported image (`tagsToSync`: creator, credit, description, label, preserved file name), and whether they are validated. Set to `'disabled'` to skip metadata management.                                                                                                            |
 | `syncOptions`     | Controls incremental export behavior: diff strategies (`diffStrategies`), whether to delete stale files (`deleteTarget`, `deleteOthers`), and force re-export (`forceUpdate`). Set to `'disabled'` to skip sync.                                                                                                                                            |
 
 See the [`ExportOptions` type](https://github.com/kitschpatrol/aphex/blob/main/src/index.ts) and the inline JSDoc on each field in [`src/pipeline/`](https://github.com/kitschpatrol/aphex/tree/main/src/pipeline) for the full set of options.
@@ -195,9 +195,9 @@ An engine is a way of getting an image file out of the Photos.app library. The `
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------- |
 | `swift-render`   | Renders the original image and its edits again with the private frameworks Photos.app uses.          | Same as File → Export           |
 | `photos-gui`     | Drives the Photos.app export sheet with AppleScript GUI automation. Slow, and takes over the screen. | Same as File → Export           |
-| `swift-photokit` | Asks PhotoKit for the image stored in the library. Fast, and keeps alpha channels.                   | The compressed image in library |
+| `swift-photokit` | Asks PhotoKit for the image stored in the library. Fast, and originals come out untouched.           | The compressed image in library |
 | `file-system`    | Copies the file straight out of the library folder.                                                  | The compressed image in library |
-| `applescript`    | Uses the `export` command of the Photos.app AppleScript dictionary.                                  | A JPEG, with no say in settings |
+| `applescript`    | Uses the `export` command of the Photos.app AppleScript dictionary.                                  | A JPEG, format can't be chosen  |
 
 `swift-render` is the default for edited photos, and for original photos in lossless and raw formats. It writes JPEG, PNG, TIFF, or HEIC files, converts between color profiles, and scales images down, all configured through `exportOptions.swiftRenderOptions`:
 
@@ -220,7 +220,13 @@ Some things to know about `swift-render`:
 - It depends on private Photos APIs, so a macOS update can break it. It has been checked against Photos.app 10.0 on macOS 15.6. If a render fails for any reason, Aphex logs a warning and falls back to `photos-gui` and its `appleScriptGuiOptions`.
 - Edits made with third-party editing extensions can't be rendered again, because only the extension understands its own edit data. For those photos the edited image stored in the library is converted instead, which is also what Photos.app does.
 - With `includeMetadata` it writes the same title, caption, and keywords as Photos.app, but not the names of people identified in the photo. macOS doesn't let other apps read those from the library.
-- Photos.app flattens transparent photos onto white, in its export sheet and in the edited image it stores. `swift-render` can do better. With `preserveAlpha`, which Aphex turns on by default, PNG and TIFF files keep their transparency. With `background` set to a color like `'ff8800'`, transparency is flattened onto that color instead, in any format. Either way a transparent photo is rendered twice, once for its colors and once for its alpha channel, so it takes longer. Unedited photos with transparency still go through `swift-photokit` by default, since the file in the library is already intact.
+
+`swift-render` is also the only engine that can keep the transparency of an edited photo. Photos.app flattens transparent photos onto white, both in its export sheet and in the edited image it stores. Two options change that:
+
+- `preserveAlpha`, which Aphex turns on by default, keeps the transparency in PNG and TIFF files.
+- `background`, set to an sRGB color like `'ff8800'`, flattens the transparency onto that color instead of white, in any format.
+
+Either way a transparent photo is rendered twice, once for its colors and once for its alpha channel, so it takes about three times as long. Unedited photos with transparency go through `swift-photokit` by default, since the original in the library is already intact.
 
 The [`render-audit`](scripts/render-audit.ts) script exports an album through both `swift-render` and `photos-gui` and compares the results pixel by pixel.
 
@@ -256,7 +262,7 @@ console.log(album.uuid, album.estimatedAssetCount)
 
 #### Logging
 
-Aphex logs progress and warnings via [lognow](https://github.com/kitschpatrol/lognow) for logging. You can inject your own logger:
+Aphex logs progress and warnings via [lognow](https://github.com/kitschpatrol/lognow). You can inject your own logger:
 
 ```ts
 import { setLogger } from '@kitschpatrol/aphex'
@@ -273,9 +279,11 @@ Let's assume you have an album named "Trip" in your Photos.app library containin
 ```ts
 const result = await exportPhoto('Trip/IMG_1922.jpeg', '~/Desktop')
 
-// '/Users/$USER/Desktop/IMG_1922.jpeg'
+// '/Users/$USER/Desktop/img_1922.png'
 console.log(result.path)
 ```
+
+With the default options, the exported file gets a lowercase, URL-friendly name, and comes out as a PNG. Both can be changed, see `exportOptions.fileNameSluggify` and `processOptions`.
 
 Lookups are case-insensitive by default. Albums nested in folders are also supported, just add them to the identifier path:
 
@@ -290,7 +298,7 @@ Let's assume you have an album named "Pets" containing a photo you've titled "Ti
 ```ts
 const result = await exportPhoto('Pets/Tiny', '~/Desktop')
 
-// '/Users/$USER/Desktop/Tiny.jpeg'
+// '/Users/$USER/Desktop/tiny.png'
 console.log(result.path)
 ```
 
@@ -304,7 +312,7 @@ const result = await exportPhoto('3AFE81DB-6BDB-42AB-AD27-90EE3A85A404', '~/Desk
 
 Note that UUIDs are unique to each instance of your Photos.app library, so if you have the same library synced across several machines, you can't expect the identifiers to be consistent. Technically, they aren't _universal_. Apple uses the term "local identifier" internally for this reason. For the sake of concision and consistency with tools like `osxphotos`, this library uses the term "UUID" interchangeably with "local identifier".
 
-#### Exporting an album by name
+##### Exporting an album by name
 
 Let's assume you have an album named "Pets" containing a number of photos. Export them all as follows:
 
@@ -312,11 +320,11 @@ Let's assume you have an album named "Pets" containing a number of photos. Expor
 const results = await exportPhotos(['Pets'], '~/Desktop')
 ```
 
-#### Exporting an album by UUID
+##### Exporting an album by UUID
 
 Like photos, albums also have local UUIDs in the Photos.app library.
 
-Let's assume you know the local UUID of the photo you want. (Maybe you looked it up using the `getAlbumInfo` function.)
+Let's assume you know the local UUID of the album you want. (Maybe you looked it up using the `getAlbumInfo` function.)
 
 ```ts
 const results = await exportPhotos(['2768A20C-9BD0-42CB-B464-9D299952D389'], '~/Desktop')
@@ -324,7 +332,7 @@ const results = await exportPhotos(['2768A20C-9BD0-42CB-B464-9D299952D389'], '~/
 
 The same caveat about UUID consistency across library instances applies here.
 
-#### Exporting a mix of multiple photos and albums
+##### Exporting a mix of multiple photos and albums
 
 You can mix and match all the identifier forms as you like. Aphex will return a flat list of all the exported photos:
 
@@ -363,6 +371,8 @@ See the [project's readme](https://github.com/kitschpatrol/aphex/blob/main/nativ
 ## Implementation notes
 
 Currently, the TypeScript code bridges via simple CLI calls to the `aphex-swift` binary, which is a wrapper around parts of Apple's PhotoKit framework. This is flexible and fast enough for now, but projects like Kabir Oberai's [node-swift](https://github.com/kabiroberai/node-swift) could be a good alternative for tighter integration between native Swift code and the TypeScript API.
+
+Rendering an edited photo follows what the Photos.app export sheet does internally. `aphex-swift` asks PhotoKit for the original image and the edit data, turns those into an edit "composition" with the private PhotosUIEdit framework, and renders it to a file with the private PhotoImaging framework. Everything private is looked up at runtime, so a macOS release that moves these pieces makes rendering fail with an error instead of breaking the whole tool. See [`PhotoRenderer.swift`](native/aphex-swift/Sources/PhotoRenderer.swift) for the details, and [`PhotoRendererAlpha.swift`](native/aphex-swift/Sources/PhotoRendererAlpha.swift) for how transparency is kept.
 
 Also, this library bundles a bunch of generically useful image processing functionality, which should probably live in a separate package.
 
@@ -416,9 +426,9 @@ This repository uses [ksc](https://github.com/kitschpatrol/shared-config) to han
 
 This is an unofficial library and is not affiliated with or blessed by Apple Inc.
 
-The core export commands maintain a "read only" relationship with your library.
+The `aphex` CLI only ever reads from your library. The TypeScript library does too, with one exception: with `metadataOptions.syncToEdited`, which is on by default, it copies XMP tags from a photo's original file onto the edited image file that Photos.app keeps for that photo inside the library. Set it to `false` for a strictly read-only export.
 
-None of the code paths should modify the contents of your Photos.app library. But regardless, strange things can happen — please back up your Photos.app library before using this tool.
+Regardless, strange things can happen — please back up your Photos.app library before using this tool.
 
 This tool has _not_ been tested with iCloud-based Photos libraries.
 
