@@ -1,6 +1,6 @@
 # aphex-swift
 
-**A minimal Swift CLI tool leveraging the PhotoKit frameworks for querying and exporting photos and albums from the macOS Photos.app library.**
+**A minimal Swift CLI tool for querying and exporting photos and albums from the macOS Photos.app library, built on PhotoKit and on the private frameworks Photos.app renders edited photos with.**
 
 ## Overview
 
@@ -8,16 +8,22 @@ This tool is intended for use by the [Aphex TypeScript library](https://github.c
 
 It works _only_ with the active system-level Apple photos library. There is no way to define a path to a stand-alone Photos library.
 
-Returns JSON by default for easy parsing in scripts.
+Every command prints JSON, for easy parsing in scripts. Errors are printed to standard error as plain text.
 
 ## Installation
 
 The tool is bundled as a binary with the `@kitschpatrol/aphex` NPM package.
 
-To install globally:
+To install globally with npm:
 
 ```sh
 npm install -g @kitschpatrol/aphex
+```
+
+Or with Homebrew:
+
+```sh
+brew install kitschpatrol/tap/aphex
 ```
 
 Confirm availability on your path:
@@ -179,7 +185,7 @@ Or use `swift run` during development:
 swift run aphex-swift export "test-album" --destination "/Users/mika/Desktop" | jq
 ```
 
-Piping to [jq](https://jqlang.org/) isn't required, but it cleans up the JSON output.
+The command prints the paths of the exported files. Piping to [jq](https://jqlang.org/) isn't required, but it cleans up the JSON output.
 
 ### Export an edited photo at full quality
 
@@ -189,11 +195,13 @@ By default, `export` copies the image file stored in the library, which for an e
 aphex export "test-album/IMG_1922.jpeg" --destination ~/Desktop --format tiff --bit-depth 16 --color-profile display-p3
 ```
 
-Rendering uses private Photos APIs, so it can stop working after a macOS update.
+Rendering uses private Photos APIs, so it can stop working after a macOS update. It has been checked against Photos.app 10.0 on macOS 15.6.
+
+Edits made with third-party editing extensions can't be rendered again. For those photos the edited image stored in the library is converted to the requested format instead, which is also what Photos.app does.
 
 ### Export an edited photo with transparency
 
-Photos.app flattens transparent photos onto white when it exports them. Pass `--preserve-alpha` to keep the transparency in a PNG or TIFF file, or `--background` to flatten onto a color of your own:
+Photos.app flattens transparent photos onto white when it exports them, and `--format` alone does the same. Pass `--preserve-alpha` to keep the transparency in a PNG or TIFF file, or `--background` to flatten onto an sRGB color of your own, given as six hexadecimal digits:
 
 ```sh
 aphex export "test-album/logo.png" --destination ~/Desktop --format png --preserve-alpha
