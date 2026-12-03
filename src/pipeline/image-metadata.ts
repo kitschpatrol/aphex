@@ -7,10 +7,29 @@ import { mergeDefaults } from '../utilities/defaults'
 import { cloneTags, setTags, validateTags } from '../utilities/image/tags'
 
 export type ManageMetadataOptions = {
+	/**
+	 * Copy `tagsToSync` from a photo's original file onto the edited image
+	 * Photos.app stores for it. Note that this writes to a file inside the
+	 * Photos.app library.
+	 */
 	syncToEdited: boolean
+	/**
+	 * Copy `tagsToSync` from a photo's original file to the exported file.
+	 */
 	syncToTarget: boolean
+	/**
+	 * The XMP tags to copy.
+	 */
 	tagsToSync: Array<keyof ImageTags>
+	/**
+	 * Check that the exported file has the expected tags, and log a warning for
+	 * any that are missing.
+	 */
 	validate: boolean
+	/**
+	 * Record the photo's library information and the export options in the
+	 * exported file. Sync relies on this to recognize files that are up to date.
+	 */
 	writeAphexMetadata: boolean
 }
 
@@ -63,7 +82,7 @@ export async function manageMetadataBatch(
 }
 
 /**
- * Manage metadata...
+ * Carry metadata over to one exported photo, as configured in `options`
  */
 export async function manageMetadata(
 	identifier: PhotoInfo | string,
@@ -72,7 +91,7 @@ export async function manageMetadata(
 		exportOptions,
 		options,
 	}: {
-		/** For Aphex Metadata object */
+		/** Recorded in the exported file when `writeAphexMetadata` is on */
 		exportOptions?: ExportOptions
 		options?: PartialDeep<ManageMetadataOptions>
 	} = {},

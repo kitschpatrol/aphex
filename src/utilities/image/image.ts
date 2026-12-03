@@ -47,7 +47,8 @@ export async function getImageDimensions(imagePath: string): Promise<{
 const RAW_MIME_TYPES = new Set<ImageMimeType>(['arw', 'cr2', 'cr3', 'crw', 'dng', 'nef', 'pef'])
 
 /**
- * Check if an image has an alpha channel
+ * Check if an image has transparency: an alpha channel in which at least one
+ * pixel is not fully opaque
  */
 export async function hasAlpha(imagePath: string): Promise<boolean> {
 	const mime = lookupImageMimeType(imagePath, true)

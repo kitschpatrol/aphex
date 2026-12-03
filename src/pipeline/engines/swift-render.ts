@@ -49,8 +49,12 @@ const defaultExportViaSwiftRenderOptions: ExportViaSwiftRenderOptions = {
  *
  * This produces the same pixels as File → Export in Photos.app without
  * automating its GUI, where the other engines return the compressed image that
- * Photos.app saved when the photo was edited. It relies on private Photos APIs,
- * so it can stop working after a macOS update.
+ * Photos.app saved when the photo was edited. It can also keep transparency,
+ * which Photos.app flattens onto white. It relies on private Photos APIs, so it
+ * can stop working after a macOS update.
+ *
+ * @returns The path of the rendered file, in a new temporary directory. Move it
+ *   and remove the directory afterwards.
  */
 export async function exportViaSwiftRender(
 	photoUuid: string,

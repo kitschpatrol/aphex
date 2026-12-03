@@ -200,40 +200,104 @@ function escapeCommand(args: string[]): string {
 }
 
 /**
- * TypeScript type definition for ResourceInfo from the Swift implementation
+ * One of the image files Photos.app keeps for a photo, as reported by
+ * aphex-swift.
  */
 export type ResourceInfo = {
+	/**
+	 * Uniform type identifier, like `public.jpeg`.
+	 */
 	contentType: string
+	/**
+	 * The name the file had when it was imported. Edited files are always called
+	 * something like `FullSizeRender.jpg`.
+	 */
 	fileName: string
+	/**
+	 * Absolute path of the file inside the Photos.app library.
+	 */
 	filePath: string
+	/**
+	 * In bytes.
+	 */
 	fileSize: number
+	/**
+	 * In pixels.
+	 */
 	height: number
+	/**
+	 * In pixels.
+	 */
 	width: number
 }
 
 /**
- * TypeScript type definition for the JSON representation of a PHAsset from the
- * iOS Photos framework (CodablePHAsset)
+ * A photo in the Photos.app library, as reported by aphex-swift.
  */
 export type PhotoInfo = {
+	/**
+	 * When the photo was taken.
+	 */
 	dateCreated: Date
+	/**
+	 * The most recent modification time of the photo's files in the library, not
+	 * the modification date Photos.app shows.
+	 */
 	dateModified: Date
+	/**
+	 * The edited image Photos.app stored when the photo was last edited, a
+	 * compressed JPEG or HEIC. Only present if the photo has edits.
+	 */
 	edited?: ResourceInfo
 	favorite: boolean
 	hidden: boolean
+	/**
+	 * The image as it was imported.
+	 */
 	original: ResourceInfo
+	/**
+	 * Only present if a title has been set in Photos.app.
+	 */
 	title?: string
+	/**
+	 * The photo's local identifier. It is unique to this copy of the library, so
+	 * the same photo has a different one on another Mac.
+	 */
 	uuid: string
 }
 
+/**
+ * An album in the Photos.app library, as reported by aphex-swift.
+ */
 export type AlbumInfo = {
+	/**
+	 * When the newest photo in the album was taken, if Photos.app knows.
+	 */
 	dateEnd?: Date
+	/**
+	 * When the oldest photo in the album was taken, if Photos.app knows.
+	 */
 	dateStart?: Date
+	/**
+	 * PhotoKit's estimate, which is not guaranteed to be exact.
+	 */
 	estimatedAssetCount: number
+	/**
+	 * The album's place in the folder hierarchy, like `/Folder/Album`.
+	 */
 	path: string
+	/**
+	 * Raw value of PhotoKit's `PHAssetCollectionSubtype`.
+	 */
 	subtype: number
 	title: string
+	/**
+	 * Raw value of PhotoKit's `PHAssetCollectionType`.
+	 */
 	type: number
+	/**
+	 * The album's local identifier, unique to this copy of the library.
+	 */
 	uuid: string
 }
 
@@ -371,10 +435,16 @@ export function assertAlbumInfoArray(value: unknown): asserts value is AlbumInfo
 }
 
 /**
- * Get photo asset information for given identifiers (ID, filename, album name,
- * or photo path)
+ * Look up photos in the Photos.app library.
  *
- * @throws {Error} If the command fails
+ * @param identifiers Photo UUIDs, paths like `Album/Title` or
+ *   `Album/IMG_1234.jpeg`, or album UUIDs and paths, which stand for every
+ *   photo in the album.
+ * @param caseSensitive Whether titles, file names, and album paths have to
+ *   match exactly.
+ *
+ * @returns One entry per photo found. Empty if no identifiers are passed.
+ * @throws {Error} If nothing matches, or the command fails.
  */
 export async function aphexPhotoInfo(
 	identifiers: string | string[],
@@ -407,9 +477,13 @@ export async function aphexPhotoInfo(
 }
 
 /**
- * Get album info
+ * Look up albums in the Photos.app library.
  *
- * @throws {Error} If the command fails
+ * @param identifiers Album UUIDs, or paths like `Album` or `Folder/Album`.
+ * @param caseSensitive Whether album paths have to match exactly.
+ *
+ * @returns One entry per album found. Empty if no identifiers are passed.
+ * @throws {Error} If nothing matches, or the command fails.
  */
 export async function aphexAlbumInfo(
 	identifiers: string | string[],
@@ -461,6 +535,9 @@ export type AphexRenderOptions = {
 	 * Display P3 tagged with Apple's backwards compatible sharing profile.
 	 */
 	colorProfile?: 'adobe-rgb' | 'display-p3' | 'most-compatible' | 'original' | 'srgb'
+	/**
+	 * File format to render to. PNG and TIFF are lossless.
+	 */
 	format: 'heic' | 'jpeg' | 'png' | 'tiff'
 	/**
 	 * Keep location metadata in the file.
@@ -524,6 +601,9 @@ function getRenderArguments(options: AphexRenderOptions): string[] {
 }
 
 export type AphexExportOptions = {
+	/**
+	 * Whether titles, file names, and album paths have to match exactly.
+	 */
 	caseSensitive?: boolean
 	/**
 	 * Always export original files, ignoring edits.
@@ -537,9 +617,16 @@ export type AphexExportOptions = {
 }
 
 /**
- * Export photos for given identifiers to a destination directory.
+ * Export photos from the Photos.app library to a directory with aphex-swift.
  *
- * @throws {Error} If the command fails
+ * By default this copies the image stored in the library: the original, or for
+ * an edited photo, the edited image Photos.app saved.
+ *
+ * @param identifiers Photo or album identifiers, see `aphexPhotoInfo`.
+ * @param destination An existing directory.
+ *
+ * @returns The paths of the exported files.
+ * @throws {Error} If nothing could be exported, or the command fails.
  */
 export async function aphexExport(
 	identifiers: string | string[],

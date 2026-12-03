@@ -6,8 +6,9 @@ import Photos
 // Rendering a photo without losing its transparency.
 //
 // Photos.app flattens transparent images onto white, in the export sheet and everywhere else. Its
-// renderer can be told not to, but then the adjustments are computed on colors that have already
-// been darkened by their transparency, which shifts them wherever a pixel is partly transparent.
+// renderer can be told not to, but that only shows a deeper problem: some of the adjustments are
+// computed on colors that are still multiplied by their alpha, which shifts them wherever a pixel
+// is partly transparent. The flattening happens after the adjustments, so it inherits the shift.
 //
 // So a transparent photo is rendered twice:
 //

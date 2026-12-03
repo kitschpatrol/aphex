@@ -33,7 +33,7 @@ export function getPackageAssetsPath(meta: ImportMeta): string {
 }
 
 /**
- * Asset directory path of package or distribution folder (Copied by tsdown)
+ * Workers directory path of package or distribution folder (Copied by tsdown)
  */
 export function getPackageWorkersPath(meta: ImportMeta): string {
 	const dirname = getDirname(meta)

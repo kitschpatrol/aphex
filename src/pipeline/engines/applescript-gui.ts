@@ -6,8 +6,8 @@ import { getTempDirectory } from '../../utilities/file'
 import { getPackageAssetsPath } from '../../utilities/paths'
 
 /**
- * Mirrors the export UI in Note that note that some options are contingent on
- * others.
+ * Mirrors the export sheet in Photos.app. Note that some options are contingent
+ * on others.
  *
  * The AppleScript implementation is smart about only "clicking" the necessary
  * options in the GUI.
@@ -76,8 +76,11 @@ const defaultExportViaAppleScriptGuiOptions: ExportViaAppleScriptGuiOptions = {
 }
 
 /**
- * Export a photo via the Photos.app GUI to a temporary directory Clean up and
- * move the file as needed afterwards
+ * Export a photo, or every photo in an album, through the Photos.app export
+ * sheet, by automating its GUI with AppleScript.
+ *
+ * @returns The paths of the exported files, in a new temporary directory. Move
+ *   them and remove the directory afterwards.
  */
 export async function exportViaAppleScriptGui(
 	/**

@@ -20,25 +20,73 @@ import { exportViaFileSystem } from './engines/file-system'
 import { exportViaSwiftPhotoKit } from './engines/swift-photokit'
 import { exportViaSwiftRender } from './engines/swift-render'
 
+/**
+ * A way of getting an image file out of the Photos.app library.
+ *
+ * - `swift-render` renders the original image and its edits again, with the
+ *   private frameworks Photos.app uses. Same result as File → Export.
+ * - `photos-gui` drives the Photos.app export sheet through AppleScript GUI
+ *   automation. Same result, but slow, and it takes over the screen.
+ * - `swift-photokit` asks PhotoKit for the image stored in the library: the
+ *   untouched original, or for an edited photo, a compressed JPEG or HEIC.
+ * - `file-system` copies that same stored image straight out of the library
+ *   folder.
+ * - `applescript` uses the `export` command of the Photos.app AppleScript
+ *   dictionary, which gives a JPEG.
+ */
 export type ExportEngine =
 	'applescript' | 'file-system' | 'photos-gui' | 'swift-photokit' | 'swift-render'
+
+/**
+ * Either one engine for every photo, or a map from image format to engine. With
+ * a map, a photo in a format that has no entry fails to export.
+ */
 export type ExportEngineOptions = ExportEngine | Partial<Record<ImageMimeType, ExportEngine>>
 
 export type ExportApplePhotoOptions = {
+	/**
+	 * Options for the `photos-gui` engine, named after the controls of the
+	 * Photos.app export sheet.
+	 */
 	appleScriptGuiOptions: ExportViaAppleScriptGuiOptions
+	/**
+	 * Engine for photos that have been edited in Photos.app. A map is keyed by
+	 * the format of the edited image stored in the library.
+	 */
 	engineEdited: ExportEngineOptions
+	/**
+	 * Engine for edited photos whose original has transparency.
+	 */
 	engineEditedAlpha: ExportEngineOptions
+	/**
+	 * Engine for photos without edits. A map is keyed by the format of the
+	 * original.
+	 */
 	engineOriginal: ExportEngineOptions
+	/**
+	 * Engine for photos without edits that have transparency.
+	 */
 	engineOriginalAlpha: ExportEngineOptions
 	/**
-	 * Append a few digits from the image's local identifier in Photos.app, useful
-	 * to avoid name collisions if exporting multiple album-worth of photos. Only
-	 * applies to `FileNameOptions` `title` or `uuid`. This is NOT the same as a
-	 * content hash.
+	 * Append the last eight characters of the photo's UUID to file names taken
+	 * from its title or original file name, to keep photos that share a name
+	 * apart. Turned on automatically when two photos in one export would collide.
+	 * This is NOT the same as a content hash.
 	 */
 	fileNameAppendUuidFragment: boolean
+	/**
+	 * Lowercase file extensions, and spell them `.jpeg` and `.tiff`.
+	 */
 	fileNameNormalizeExtensions: boolean
+	/**
+	 * What to name exported files after, in order of preference: the photo's
+	 * `title`, the original `fileName` without its extension, or the `uuid`. The
+	 * first one the photo has is used.
+	 */
 	fileNamePrecedence: FileNameOptions[]
+	/**
+	 * Turn file names into lowercase, URL-friendly slugs.
+	 */
 	fileNameSluggify: boolean
 	/**
 	 * Options for the `swift-render` engine, which re-renders photos and their
@@ -48,6 +96,10 @@ export type ExportApplePhotoOptions = {
 }
 
 export type ExportApplePhotoResult = {
+	/**
+	 * The engine that produced the file. Differs from the configured one if that
+	 * failed and another took over.
+	 */
 	exportEngine: ExportEngine
 	exportOptions: ExportApplePhotoOptions
 	path: string
@@ -155,7 +207,9 @@ export async function exportApplePhoto(
 }
 
 /**
- * Export a batch of photos
+ * Export photos and albums from the Photos.app library to a directory, each
+ * photo through the engine the options pick for it. No processing, metadata, or
+ * sync.
  */
 export async function exportApplePhotos(
 	identifiers: Array<AlbumInfo | PhotoInfo | string>,
@@ -267,7 +321,11 @@ async function exportPhotoWithEngine(
 
 type FileNameOptions = 'fileName' | 'title' | 'uuid'
 
-/** Also normalizes */
+/**
+ * Work out the path an exported photo should end up at: the directory and
+ * extension of `filePath`, with a file name chosen by the first naming strategy
+ * the photo has a value for.
+ */
 export function getImagePathWithFileName(
 	photoInfo: PhotoInfo,
 	filePath: string,

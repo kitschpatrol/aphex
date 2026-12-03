@@ -170,7 +170,7 @@ export function ensureArray<T>(value: T | T[] | undefined): T[] {
 }
 
 /**
- * Ensure the length has a single item
+ * Assert that the array has exactly one element
  */
 export function assertSingleElement<T>(array: T[]): asserts array is [T] {
 	if (array.length !== 1) {
