@@ -1,6 +1,7 @@
 import type { Tags } from 'exiftool-vendored'
 import type { PhotoInfo } from '../../aphex-swift/cli-bridge'
 import type { ExportOptions } from '../../index'
+import type { ExportEngine } from '../../pipeline/image-export'
 import { getExiftool } from '../exiftool'
 import { log } from '../log'
 import { lookupImageMimeType } from './mime'
@@ -144,7 +145,21 @@ export async function validateTags(
 	return result
 }
 
+/**
+ * What Aphex records in an exported file, so that a later sync can tell whether
+ * the file is still up to date
+ */
 export type AphexMetadata = {
+	/**
+	 * Set when the file falls short of the options, see `ExportApplePhotoResult`.
+	 * Absent in files from older versions of Aphex.
+	 */
+	exportDegraded?: boolean
+	/**
+	 * The engine that produced the file, which is not always the one the options
+	 * name. Absent in files from older versions of Aphex.
+	 */
+	exportEngine?: ExportEngine
 	exportOptions: ExportOptions
 	photoInfo: PhotoInfo
 }

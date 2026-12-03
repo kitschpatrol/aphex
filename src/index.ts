@@ -347,7 +347,11 @@ export async function exportPhotos(
 		const metadataResults = await manageMetadataBatch(
 			targetPhotos.map((exportResult) => exportResult.photoInfo),
 			targetPhotos.map((exportResult) => exportResult.path),
-			{ exportOptions: resolvedOptions, options: metadataOptions },
+			{
+				exportOptions: resolvedOptions,
+				exportResults: targetPhotos.map((exportResult) => exportResult.results.exportResult),
+				options: metadataOptions,
+			},
 		)
 
 		// Update export results with the exported paths
@@ -428,6 +432,7 @@ async function getFileIdentity(filePath: string): Promise<string | undefined> {
 
 function cleanExportResults(result: ExportApplePhotoResult): ExportResults['exportResult'] {
 	return {
+		exportDegraded: result.exportDegraded,
 		exportEngine: result.exportEngine,
 	}
 }

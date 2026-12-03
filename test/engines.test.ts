@@ -3,7 +3,10 @@ import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { aphexPhotoInfo } from '../src/aphex-swift/cli-bridge'
 import { exportViaAppleScript } from '../src/pipeline/engines/applescript'
-import { exportViaAppleScriptGui } from '../src/pipeline/engines/applescript-gui'
+import {
+	exportViaAppleScriptGui,
+	getAppleScriptGuiOptionsForRender,
+} from '../src/pipeline/engines/applescript-gui'
 import { exportViaFileSystem } from '../src/pipeline/engines/file-system'
 import { exportViaSwiftPhotoKit } from '../src/pipeline/engines/swift-photokit'
 import { exportViaSwiftRender } from '../src/pipeline/engines/swift-render'
@@ -64,6 +67,57 @@ describe('export engines', () => {
 		await expect(
 			exportViaSwiftRender('00000000-0000-0000-0000-000000000000', { maxWidth: 0 }),
 		).rejects.toThrow('maxWidth')
+	})
+
+	it('maps swift render options onto the photos gui export sheet', () => {
+		const renderOptions = {
+			background: undefined,
+			bitDepth: 16,
+			colorProfile: 'display-p3',
+			format: 'tiff',
+			includeLocation: true,
+			includeMetadata: false,
+			maxHeight: undefined,
+			maxWidth: undefined,
+			preserveAlpha: false,
+			quality: 0.6,
+		} as const
+
+		// Quality is ignored for anything but JPEG
+		expect(getAppleScriptGuiOptionsForRender(renderOptions)).toEqual({
+			exact: true,
+			options: {
+				colorProfile: 'Display P3',
+				includeLocation: true,
+				includeMetadata: false,
+				photoKind: 'TIFF',
+				photoSize: 'Full Size',
+				tiffBitDepth: 16,
+			},
+		})
+
+		// One size limit maps exactly, as do two equal ones
+		expect(getAppleScriptGuiOptionsForRender({ ...renderOptions, maxHeight: 600.9 })).toMatchObject(
+			{
+				exact: true,
+				options: { maxSizeType: 'Height', maxSizeValue: 600, photoSize: 'Custom' },
+			},
+		)
+		expect(
+			getAppleScriptGuiOptionsForRender({ ...renderOptions, maxWidth: 800, maxHeight: 800 }),
+		).toMatchObject({ exact: true, options: { maxSizeType: 'Dimension', maxSizeValue: 800 } })
+
+		// Two different limits and an in-between JPEG quality only approximately
+		expect(
+			getAppleScriptGuiOptionsForRender({ ...renderOptions, maxWidth: 800, maxHeight: 600 }),
+		).toMatchObject({ exact: false, options: { maxSizeType: 'Dimension', maxSizeValue: 600 } })
+		expect(getAppleScriptGuiOptionsForRender({ ...renderOptions, format: 'jpeg' })).toMatchObject({
+			exact: false,
+			options: { jpegQuality: 'Medium', photoKind: 'JPEG' },
+		})
+		expect(
+			getAppleScriptGuiOptionsForRender({ ...renderOptions, format: 'jpeg', quality: 0.75 }),
+		).toMatchObject({ exact: true, options: { jpegQuality: 'High' } })
 	})
 
 	// Needs an edited favorite whose original has transparency, skipped otherwise
