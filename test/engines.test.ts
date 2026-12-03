@@ -202,6 +202,29 @@ describe('export engines', () => {
 	)
 
 	it(
+		'closes the export dialogs of a failed applescript gui export',
+		{
+			timeout: 120_000,
+		},
+		async () => {
+			const uuid = await getSamplePhotoUuid(true)
+
+			// A choice the export sheet doesn't have fails with the sheet, and one
+			// of its menus, open
+			await expect(
+				// @ts-expect-error -- Invalid on purpose
+				exportViaAppleScriptGui(uuid, { photoKind: 'BMP' }),
+			).rejects.toThrow('BMP')
+
+			// Which the next export would run into
+			const result = await exportViaAppleScriptGui(uuid, { photoKind: 'PNG' })
+			expect(result.length).toBe(1)
+
+			await fs.rm(path.dirname(result[0]!), { recursive: true })
+		},
+	)
+
+	it(
 		'exports via applescript',
 		{
 			timeout: 120_000,
