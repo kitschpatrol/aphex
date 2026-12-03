@@ -5,13 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschpatrol/chagent).
+
+## [0.2.0] - 2026-12-03
 
 ### Added
 
 - Export edited photos at the full quality of File → Export in Photos.app, without automating its GUI. `aphex export --format` renders a photo and its edits again from the original image as JPEG, PNG, TIFF, or HEIC, with options for JPEG quality, TIFF bit depth, color profile, maximum size, and metadata.
 - Add the `swift-render` export engine, configured through `exportOptions.swiftRenderOptions`, which brings the same rendering to the TypeScript library.
 - Keep the transparency of edited photos, which Photos.app flattens onto white. `--preserve-alpha` (`preserveAlpha`) keeps the alpha channel in PNG and TIFF files, and `--background` (`background`) flattens onto a color of your choosing instead.
+- Expose `exportDegraded` in TypeScript export results when a GUI fallback falls short of the requested settings, and report the engine that actually wrote the file in `exportEngine`.
 
 ### Changed
 
@@ -21,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep the transparency of edited photos by default, where it was previously flattened onto white. Transparency in an edited photo is now detected from its original, and `engineEditedAlpha` defaults to `swift-render`.
 - Export photos again on the first sync after upgrading, because the export options recorded in existing exports no longer match.
 - Ship a notarized `aphex-swift` binary.
+- **Breaking:** Require `exportOptions.swiftRenderOptions` in fully specified `ExportOptions` objects. `mergeDefaultExportOptions()` supplies the new defaults.
+- Validate `swiftRenderOptions` before exporting. Round fractional size limits down to whole pixels and accept a leading `#` in background colors.
 
 ### Fixed
 
@@ -36,12 +41,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Stop a render that timed out. It kept running in the background of an interactive session, where it could disturb later renders. The session now ends itself, and the library starts a new one for the commands that were waiting.
 - Export through the `photos-gui` engine on macOS 27. Photos.app 12 moved the View → Library menu item and the buttons of the export folder dialog, so exports failed, and left a dialog open that blocked later ones.
 - Start exiftool again when it's needed after `interactiveSessionStop()` or `endExiftool()` has ended it. Reading or writing metadata later in the same process failed with "BatchCluster has ended".
+- Bring Photos.app to the foreground before sending export keystrokes and wait for it to finish quitting when `photos-gui` launched it.
+- Ignore unrelated AppleScript diagnostics when collecting `photos-gui` output paths and include the requested UUID in errors.
+- Keep `aphex export` errors matched to the right request when multiple commands are queued in an interactive session.
+- Restart an interactive session that exits unexpectedly after answering a command and carry on with the commands still waiting in the queue.
+- Preserve replacement exports during sync when their paths differ only in case on a case-insensitive volume, and keep a photo’s stale export if no replacement is produced.
+- Keep exporting edited photos when their original files cannot be inspected for transparency.
+- Recognize up-to-date exports on repeat syncs when optional settings such as render size limits or background color are omitted from stored metadata.
+- Remove the temporary export directory when `swift-render` fails.
 
 ### Documentation
 
 - Document the export engines, the render and transparency options, how rendering works, and the Photos.app and macOS versions it has been checked against, in both readmes.
 - Describe every export, metadata, and sync option, and the photo and album types, in JSDoc.
 - Correct the readme's example results and tool requirements, and its claim that exports never write to the library: `metadataOptions.syncToEdited` copies tags onto the edited image stored in the library.
+- Add Homebrew installation instructions to the native CLI readme and clarify its JSON output, exported paths, and plain-text errors.
+- Explain how rendering handles third-party edits and which library metadata is available in rendered files, including the limitation on identified people’s names.
+- Document ad hoc signing for local builds and Keychain setup for notarizing the CLI before publishing to npm and Homebrew.
 
 ### Maintenance
 
@@ -50,6 +66,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Draft changelog entries with chagent and notarize the binary as part of releases.
 - Refresh dependencies, including exiftool-vendored 39.4 and type-fest 6, and update pnpm to 12.25.1 along with shared-config, tsdown, and Vitest.
 - Update the dependency-update and repository-metadata workflows.
+- Refresh runtime requirements for `fast-equals` to `^6.4.3`, `image-size` to `^2.3.0`, and `lognow` to `^0.8.10`.
+- Refresh the GitHub release and changelog extraction actions.
+- Link the tsdown agent skill through pnpm.
+- Adapt internal metadata and sync helpers to the updated lint rules and remove redundant local changelog lint configuration.
+- Extend integration tests to compare native renders with Photos.app exports and cover transparency, AppleScript originals, GUI fallback, sync recovery, and interactive-session cleanup.
 
 ## [0.1.6] - 2026-11-01
 
@@ -167,4 +188,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.1.4]: https://github.com/kitschpatrol/aphex/compare/v0.1.3...v0.1.4
 [0.1.5]: https://github.com/kitschpatrol/aphex/compare/v0.1.4...v0.1.5
 [0.1.6]: https://github.com/kitschpatrol/aphex/compare/v0.1.5...v0.1.6
-[Unreleased]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...HEAD
+[0.2.0]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...v0.2.0
