@@ -8,6 +8,7 @@ import {
 	interactiveSessionStart,
 	interactiveSessionStop,
 } from '../src/aphex-swift/cli-bridge'
+import { getColorProfile } from '../src/utilities/image/color'
 import { tempDirectoryFixture } from './utilities/temp-directory'
 
 // Assumes your system library:
@@ -162,6 +163,17 @@ describe('aphex-swift-bridge interactive session', () => {
 			}
 		},
 	)
+
+	it('keeps exiftool working once the session has stopped', { timeout: 60_000 }, async () => {
+		const file = './test/assets/images/test-srgb-jpg.jpg'
+		expect(await getColorProfile(file)).toBe('sRGB IEC61966-2.1')
+
+		// Stopping a session ends exiftool too
+		await interactiveSessionStart()
+		await interactiveSessionStop()
+
+		expect(await getColorProfile(file)).toBe('sRGB IEC61966-2.1')
+	})
 
 	tempDirectoryFixture(
 		'passes arguments a shell would act on',
