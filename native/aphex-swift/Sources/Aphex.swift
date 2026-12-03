@@ -79,6 +79,12 @@ struct Interactive: ParsableCommand {
 
             // Flush stdout to ensure output is sent immediately
             fflush(stdout)
+
+            // A render that timed out can't be stopped and makes further renders unreliable, so
+            // end the session. The exit code invites the caller to start a new one.
+            if AbandonedRender.isRunning {
+                Foundation.exit(AbandonedRender.exitCode)
+            }
         }
     }
 }

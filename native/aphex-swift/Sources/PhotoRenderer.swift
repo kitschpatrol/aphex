@@ -202,6 +202,8 @@ private func setFlagIfSupported(_ selectorName: String, on target: AnyObject) {
 private final class RenderState: @unchecked Sendable {
   private let lock = NSLock()
   private var storedResult: Result<Void, Error>?
+  private var renderStarted = false
+  private var abandoned = false
 
   var result: Result<Void, Error>? {
     lock.lock()
@@ -215,6 +217,55 @@ private final class RenderState: @unchecked Sendable {
     if storedResult == nil {
       storedResult = result
     }
+  }
+
+  /// Call before starting the render. False if the caller has stopped waiting, in which case the
+  /// render must not start.
+  func beginRender() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    if abandoned {
+      return false
+    }
+    renderStarted = true
+    return true
+  }
+
+  /// Stop waiting for the result.
+  ///
+  /// - Returns: Whether a render is under way. The private APIs offer no way to stop one.
+  func abandon() -> Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    abandoned = true
+    return renderStarted && storedResult == nil
+  }
+}
+
+/// Tracks a render that timed out while it was running.
+///
+/// Such a render can't be stopped, and keeps working in the background. It uses the same global
+/// renderer settings as any render started after it, and writes to stderr, so the process isn't
+/// fit for further work and has to end. Ending it is also the only thing that stops the render.
+enum AbandonedRender {
+  /// Exit code of an interactive session that ended itself for this reason, after reporting the
+  /// failed command. Tells whoever started the session that no later command was run, and that a
+  /// new session is safe to start. 75 is the conventional code for a failure worth retrying.
+  static let exitCode: Int32 = 75
+
+  private static let lock = NSLock()
+  nonisolated(unsafe) private static var running = false
+
+  static var isRunning: Bool {
+    lock.lock()
+    defer { lock.unlock() }
+    return running
+  }
+
+  fileprivate static func markRunning() {
+    lock.lock()
+    defer { lock.unlock() }
+    running = true
   }
 }
 
@@ -272,6 +323,11 @@ func renderPhotoAsset(
       let controller = try makeCompositionController(from: input, using: serializationUtility)
       let work = UncheckedSendable(value: (controller: controller, input: input, asset: asset))
 
+      // The caller may have timed out while the image was still loading
+      guard state.beginRender() else {
+        return
+      }
+
       // Exports block until they finish, and this handler runs on the main thread
       DispatchQueue.global(qos: .userInitiated).async {
         state.finish(
@@ -289,7 +345,11 @@ func renderPhotoAsset(
   let deadline = Date(timeIntervalSinceNow: timeout)
   while state.result == nil {
     if Date() > deadline {
+      // Stops the image from loading. A render that has already started carries on.
       asset.cancelContentEditingInputRequest(requestID)
+      if state.abandon() {
+        AbandonedRender.markRunning()
+      }
       throw RenderError.timedOut(timeout)
     }
     // The run loop returns immediately when it has nothing to wait on, so sleep in that case

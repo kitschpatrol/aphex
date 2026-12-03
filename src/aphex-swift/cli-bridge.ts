@@ -10,23 +10,39 @@ import { getPackageBinPath } from '../utilities/paths'
 // Interactive Session Singleton
 // ─────────────────────────────────────────────────────────────────────────────
 
-type PendingRequest = {
-	buffer: string
+type QueuedCommand = {
+	command: string
 	reject: (error: Error) => void
 	resolve: (value: string) => void
 }
+
+type PendingRequest = QueuedCommand & { buffer: string }
 
 // Characters that mean nothing to a shell. Anything else could be expanded or cut
 // short when the interactive session splits a command line back into arguments:
 // a `$`, a `~`, a `*`, or a `#`, which starts a comment.
 const SHELL_SAFE_REGEX = /^[\w\-.\/:=+,%@]+$/v
 
+// How aphex-swift exits when it ends its own session, which it does after a
+// render timed out that it has no way to stop (see `AbandonedRender` in
+// PhotoRenderer.swift). By then it has reported the command that failed, and it
+// has not run any command sent after that one.
+const SESSION_RESTART_EXIT_CODE = 75
+
 let interactiveProcess: ChildProcess | undefined
 let currentRequest: PendingRequest | undefined
+let commandQueue: QueuedCommand[] = []
+
+// Sessions that were asked to stop, as opposed to ending on their own
+const stoppedProcesses = new WeakSet<ChildProcess>()
 
 /**
  * Start an interactive session with aphex-swift. Commands will be sent to this
  * persistent process instead of spawning new ones.
+ *
+ * If the process ends on its own after it has answered a command, or to get rid
+ * of a render that timed out, another one takes its place and carries on with
+ * the commands that were waiting.
  *
  * @throws {Error} If the session is already active or fails to start
  */
@@ -35,16 +51,31 @@ export async function interactiveSessionStart(): Promise<void> {
 		throw new Error('Interactive session is already active')
 	}
 
-	const binPath = getPackageBinPath(import.meta)
+	spawnInteractiveProcess()
 
-	interactiveProcess = spawn('./aphex-swift', ['interactive'], {
-		cwd: binPath,
+	// Wait a tick to ensure the process has started and checked Photos access
+	await new Promise((resolve) => {
+		setTimeout(resolve, 100)
+	})
+}
+
+function spawnInteractiveProcess(): void {
+	const child = spawn('./aphex-swift', ['interactive'], {
+		cwd: getPackageBinPath(import.meta),
 		stdio: ['pipe', 'pipe', 'pipe'],
 	})
+	interactiveProcess = child
+
+	// Whether this process ever answered a command, as a sign that it worked
+	let hasResponded = false
+
+	// Writing to a process that has just ended fails. That is dealt with when it
+	// closes, so the error only has to be kept from going unhandled.
+	child.stdin.on('error', () => undefined)
 
 	// Handle stdout - accumulate data and try to parse JSON
-	interactiveProcess.stdout?.on('data', (data: Uint8Array) => {
-		if (currentRequest === undefined) {
+	child.stdout.on('data', (data: Uint8Array) => {
+		if (interactiveProcess !== child || currentRequest === undefined) {
 			// No pending request, this shouldn't happen but ignore it
 			return
 		}
@@ -58,6 +89,7 @@ export async function interactiveSessionStart(): Promise<void> {
 			const response = currentRequest.buffer
 			const request = currentRequest
 			currentRequest = undefined
+			hasResponded = true
 			request.resolve(response)
 
 			// Process next command in queue
@@ -68,8 +100,8 @@ export async function interactiveSessionStart(): Promise<void> {
 	})
 
 	// Handle stderr - treat as errors for the current request
-	interactiveProcess.stderr?.on('data', (data: Uint8Array) => {
-		if (currentRequest === undefined) {
+	child.stderr.on('data', (data: Uint8Array) => {
+		if (interactiveProcess !== child || currentRequest === undefined) {
 			return
 		}
 
@@ -81,13 +113,35 @@ export async function interactiveSessionStart(): Promise<void> {
 	})
 
 	// Handle process exit
-	interactiveProcess.on('close', (code) => {
+	child.on('close', (code) => {
+		if (interactiveProcess !== child) {
+			return
+		}
+
+		interactiveProcess = undefined
+		const interrupted = currentRequest
+		currentRequest = undefined
 		const error = new Error(`Interactive session exited with code ${code}`)
 
-		// Reject current request if any
-		if (currentRequest !== undefined) {
-			currentRequest.reject(error)
-			currentRequest = undefined
+		// A process that never worked is not worth starting again. Without a
+		// session, commands run in a process each and report what is wrong.
+		const restart =
+			!stoppedProcesses.has(child) && (hasResponded || code === SESSION_RESTART_EXIT_CODE)
+
+		if (interrupted !== undefined) {
+			if (restart && code === SESSION_RESTART_EXIT_CODE) {
+				// Sent, but not run
+				commandQueue.unshift(interrupted)
+			} else {
+				// May be what ended the process, so it is not tried again
+				interrupted.reject(error)
+			}
+		}
+
+		if (restart) {
+			spawnInteractiveProcess()
+			processNextCommand()
+			return
 		}
 
 		// Reject all queued commands
@@ -96,13 +150,6 @@ export async function interactiveSessionStart(): Promise<void> {
 		}
 
 		commandQueue = []
-
-		interactiveProcess = undefined
-	})
-
-	// Wait a tick to ensure the process has started and checked Photos access
-	await new Promise((resolve) => {
-		setTimeout(resolve, 100)
 	})
 }
 
@@ -115,6 +162,7 @@ export async function interactiveSessionStop(): Promise<void> {
 	}
 
 	const processToStop = interactiveProcess
+	stoppedProcesses.add(processToStop)
 
 	// Send exit command
 	processToStop.stdin?.write('exit\n')
@@ -148,14 +196,6 @@ export function isInteractiveSessionActive(): boolean {
 	return interactiveProcess !== undefined
 }
 
-type QueuedCommand = {
-	command: string
-	reject: (error: Error) => void
-	resolve: (value: string) => void
-}
-
-let commandQueue: QueuedCommand[] = []
-
 function processNextCommand(): void {
 	if (
 		currentRequest !== undefined ||
@@ -166,11 +206,7 @@ function processNextCommand(): void {
 	}
 
 	const next = commandQueue.shift()!
-	currentRequest = {
-		buffer: '',
-		reject: next.reject,
-		resolve: next.resolve,
-	}
+	currentRequest = { ...next, buffer: '' }
 	interactiveProcess.stdin?.write(next.command + '\n')
 }
 

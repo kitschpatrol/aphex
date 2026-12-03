@@ -386,10 +386,11 @@ public func getAlbums(
 
 // MARK: - Export photos
 
-/// Why an export produced no files at all
+/// Why an export produced no files at all, or was cut short
 enum ExportFailure: LocalizedError {
   case noPhotosFound
   case nothingExported([String])
+  case stopped(String)
 
   var errorDescription: String? {
     switch self {
@@ -397,6 +398,8 @@ enum ExportFailure: LocalizedError {
       return "No photos found for the provided identifiers"
     case .nothingExported(let reasons):
       return "Export failed. " + reasons.joined(separator: " ")
+    case .stopped(let reason):
+      return "Export stopped at a render that timed out and can't be cancelled. " + reason
     }
   }
 }
@@ -404,7 +407,8 @@ enum ExportFailure: LocalizedError {
 /// Export every photo the identifiers stand for.
 ///
 /// A photo that fails is skipped as long as another one succeeds. If none do, the reasons are
-/// thrown together as one error, so that a caller reading stderr gets a single message.
+/// thrown together as one error, so that a caller reading stderr gets a single message. A render
+/// that times out while running ends the export there, see `AbandonedRender`.
 func exportPhotos(
   identifiers: [String], destination: URL, albumMap: [String: String]? = nil,
   caseSensitive: Bool = false, originals: Bool = false, renderOptions: RenderOptions? = nil
@@ -434,8 +438,11 @@ func exportPhotos(
         usedPaths.insert(exportedUrl.path)
       }
     } catch {
-      failures.append(
-        "\(cleanLocalIdentifier(photo.localIdentifier)): \(error.localizedDescription)")
+      let failure = "\(cleanLocalIdentifier(photo.localIdentifier)): \(error.localizedDescription)"
+      if AbandonedRender.isRunning {
+        throw ExportFailure.stopped(failure)
+      }
+      failures.append(failure)
     }
   }
 
