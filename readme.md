@@ -217,7 +217,7 @@ const result = await exportPhoto('Pets/Tiny', '~/Desktop', {
 
 Some things to know about `swift-render`:
 
-- It depends on private Photos APIs, so a macOS update can break it. It has been checked against Photos.app 10.0 on macOS 15.6. If a render fails for any reason, Aphex logs a warning and exports the photo through `photos-gui` instead, with export sheet settings that match `swiftRenderOptions`. The result is the same image, except that the export sheet can't keep transparency or use a background color, and has only four levels of JPEG quality and a single size limit. A photo that came out differently for one of those reasons is exported again on the next sync.
+- It depends on private Photos APIs, so a macOS update can break it. It has been checked against Photos.app 10.0 on macOS 15.6 and Photos.app 12.0 on macOS 27.2. If a render fails for any reason, Aphex logs a warning and exports the photo through `photos-gui` instead, with export sheet settings that match `swiftRenderOptions`. The result is the same image, except that the export sheet can't keep transparency or use a background color, and has only four levels of JPEG quality and a single size limit. A photo that came out differently for one of those reasons is exported again on the next sync.
 - Edits made with third-party editing extensions can't be rendered again, because only the extension understands its own edit data. For those photos the edited image stored in the library is converted instead, which is also what Photos.app does.
 - With `includeMetadata` it writes the same title, caption, and keywords as Photos.app, but not the names of people identified in the photo. macOS doesn't let other apps read those from the library.
 

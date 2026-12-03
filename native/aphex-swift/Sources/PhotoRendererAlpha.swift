@@ -118,7 +118,7 @@ private func backgroundImage(_ color: BackgroundColor, in colorSpace: CGColorSpa
 /// The renderer composites transparency onto white unless this process-wide setting is off
 private func withTransparentRendering(_ body: () throws -> Void) throws {
   typealias Getter = @convention(c) (AnyObject, Selector) -> Bool
-  let settings: AnyClass = try PrivateAPI.classNamed("NUGlobalSettings")
+  let settings = try transparencySettings()
   let isOpaque = try PrivateAPI.implementation(
     "renderTransparencyOpaque", on: settings, as: Getter.self)
 
@@ -127,6 +127,20 @@ private func withTransparentRendering(_ body: () throws -> Void) throws {
   defer { try? PrivateAPI.set("setRenderTransparencyOpaque:", on: settings, to: previous) }
 
   try body()
+}
+
+/// What holds the transparency setting: the `NUGlobalSettings` class itself on macOS 15, and the
+/// one instance of it that the whole process shares on macOS 27
+private func transparencySettings() throws -> AnyObject {
+  let settingsClass: AnyClass = try PrivateAPI.classNamed("NUGlobalSettings")
+  if class_getClassMethod(settingsClass, NSSelectorFromString("renderTransparencyOpaque")) != nil {
+    return settingsClass
+  }
+
+  guard let shared = try PrivateAPI.object("globalSettings", on: settingsClass) else {
+    throw RenderError.unavailable("NUGlobalSettings has no global settings")
+  }
+  return shared
 }
 
 /// Point the edit at a different source image, keeping its adjustments

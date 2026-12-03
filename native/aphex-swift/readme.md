@@ -195,7 +195,7 @@ By default, `export` copies the image file stored in the library, which for an e
 aphex export "test-album/IMG_1922.jpeg" --destination ~/Desktop --format tiff --bit-depth 16 --color-profile display-p3
 ```
 
-Rendering uses private Photos APIs, so it can stop working after a macOS update. It has been checked against Photos.app 10.0 on macOS 15.6.
+Rendering uses private Photos APIs, so it can stop working after a macOS update. It has been checked against Photos.app 10.0 on macOS 15.6 and Photos.app 12.0 on macOS 27.2.
 
 Edits made with third-party editing extensions can't be rendered again. For those photos the edited image stored in the library is converted to the requested format instead, which is also what Photos.app does.
 

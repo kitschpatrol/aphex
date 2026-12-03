@@ -34,10 +34,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pass identifiers containing characters such as `$`, `#`, `~`, and parentheses correctly in interactive sessions.
 - Close the Photos.app export dialogs when a `photos-gui` export fails. They were left open, and every later export failed until someone closed them.
 - Stop a render that timed out. It kept running in the background of an interactive session, where it could disturb later renders. The session now ends itself, and the library starts a new one for the commands that were waiting.
+- Export through the `photos-gui` engine on macOS 27. Photos.app 12 moved the View → Library menu item and the buttons of the export folder dialog, so exports failed, and left a dialog open that blocked later ones.
+- Start exiftool again when it's needed after `interactiveSessionStop()` or `endExiftool()` has ended it. Reading or writing metadata later in the same process failed with "BatchCluster has ended".
 
 ### Documentation
 
-- Document the export engines, the render and transparency options, and how rendering works in both readmes.
+- Document the export engines, the render and transparency options, how rendering works, and the Photos.app and macOS versions it has been checked against, in both readmes.
 - Describe every export, metadata, and sync option, and the photo and album types, in JSDoc.
 - Correct the readme's example results and tool requirements, and its claim that exports never write to the library: `metadataOptions.syncToEdited` copies tags onto the edited image stored in the library.
 

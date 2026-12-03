@@ -11,13 +11,17 @@ import { log } from './log'
 
 // Custom instance with reasonable defaults for batch processing
 // Using a custom instance instead of the singleton gives us more control
-const exiftoolInstance = new ExifTool({
-	// Limit concurrent processes to prevent overwhelming the system
-	// Default is 1/4 of CPUs, but we cap at 4 for stability
-	maxProcs: 4,
-	// More frequent idle checks helps with cleanup (default is 2000ms)
-	onIdleIntervalMillis: 1000,
-})
+function createExiftool(): ExifTool {
+	return new ExifTool({
+		// Limit concurrent processes to prevent overwhelming the system
+		// Default is 1/4 of CPUs, but we cap at 4 for stability
+		maxProcs: 4,
+		// More frequent idle checks helps with cleanup (default is 2000ms)
+		onIdleIntervalMillis: 1000,
+	})
+}
+
+let exiftoolInstance = createExiftool()
 
 // Track if cleanup has been scheduled
 let cleanupScheduled = false
@@ -28,6 +32,13 @@ let processExitHandlerInstalled = false
  */
 export function getExiftool(): ExifTool {
 	scheduleProcessCleanup()
+
+	// An instance can't be used again once it has ended, so a new one takes its
+	// place
+	if (exiftoolInstance.ended) {
+		exiftoolInstance = createExiftool()
+	}
+
 	return exiftoolInstance
 }
 
@@ -35,7 +46,8 @@ export function getExiftool(): ExifTool {
  * End the exiftool process gracefully
  *
  * This should be called when you're done using exiftool to prevent hanging
- * processes. It's safe to call multiple times.
+ * processes. It's safe to call multiple times, and exiftool starts again the
+ * next time it's needed.
  */
 export async function endExiftool(): Promise<void> {
 	if (exiftoolInstance.pids.length === 0) {

@@ -24,29 +24,34 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 				tell process "Photos"
 					-- The menu bar appears before a freshly launched Photos has populated its menus
 					set waitDeadline to (current date) + (my stepTimeoutSeconds)
-					repeat until exists menu item "Library" of menu 1 of menu item "Photos" of menu 1 of menu bar item "View" of menu bar 1
-						my failIfPastDeadline(waitDeadline, "the View > Photos > Library menu item")
+					repeat while my libraryMenuItem() is missing value
+						my failIfPastDeadline(waitDeadline, "the View > Library menu item")
 						delay 0.25
 					end repeat
 					if exists sheet 1 of window 1 then
 						error "Photos already has a dialog open. Close it and try again."
 					end if
-					click menu item "Library" of menu 1 of menu item "Photos" of menu 1 of menu bar item "View" of menu bar 1
+					click my libraryMenuItem()
 					delay 0.1
 					click menu item "Deselect All" of menu 1 of menu bar item "Edit" of menu bar 1
 				end tell
 			end tell
 
 			-- Select photo or album for export by UUID
+			-- Photos 12 (macOS 27) leaves Deselect All disabled here, so a UUID that isn't found would
+			-- leave the previous selection in place to be exported instead. Count what was found.
+			set foundCount to 0
 			try
 				spotlight media item id (uuid)
+				set foundCount to 1
 			on error
 				try
 					spotlight album id (uuid)
+					set foundCount to count of media items of album id (uuid)
 				end try
 			end try
 
-			if (count of selection) is 0 then
+			if foundCount is 0 or (count of selection) is 0 then
 				error "No photo or album found with UUID " & uuid & ", or the album is empty."
 			end if
 		end tell
@@ -210,11 +215,17 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 						keystroke exportDirectory
 						key code 76
 					end tell
-
-					-- Getting stuck here...
-					delay 1
-					click button "Export"
 				end tell
+
+				set waitDeadline to (current date) + (my stepTimeoutSeconds)
+				repeat while my sheetButton("Export") is missing value
+					my failIfPastDeadline(waitDeadline, "the Export button of the export folder dialog")
+					delay 0.1
+				end repeat
+
+				-- Getting stuck here...
+				delay 1
+				click my sheetButton("Export")
 
 				-- Wait for the export to finish, but allow a few second for the progress indicator to appear
 				set startTime to (current date)
@@ -258,6 +269,43 @@ on filesInExportDirectory(exportDirectory)
 	return paragraphs of (do shell script "find " & quoted form of exportDirectory & " -type f \\! -name \".*\"")
 end filesInExportDirectory
 
+-- Handler to find the menu item that shows the whole library, or missing value until Photos has populated its menus
+-- Photos 10 (macOS 15) keeps it under View > Photos, Photos 12 (macOS 27) at the top level of the View menu
+on libraryMenuItem()
+	tell application "System Events"
+		tell process "Photos"
+			try
+				set viewMenu to menu 1 of menu bar item "View" of menu bar 1
+				if exists menu item "Library" of menu 1 of menu item "Photos" of viewMenu then
+					return menu item "Library" of menu 1 of menu item "Photos" of viewMenu
+				end if
+				if exists menu item "Library" of viewMenu then
+					return menu item "Library" of viewMenu
+				end if
+			end try
+		end tell
+	end tell
+	return missing value
+end libraryMenuItem
+
+-- Handler to find a button of the dialog in front, or missing value if it has none of that name
+-- The folder dialog of macOS 27 keeps its buttons in a split group, the other dialogs keep them at the top level
+on sheetButton(buttonName)
+	tell application "System Events"
+		tell process "Photos"
+			try
+				if exists button buttonName of sheet 1 of window 1 then
+					return button buttonName of sheet 1 of window 1
+				end if
+				if exists button buttonName of splitter group 1 of sheet 1 of window 1 then
+					return button buttonName of splitter group 1 of sheet 1 of window 1
+				end if
+			end try
+		end tell
+	end tell
+	return missing value
+end sheetButton
+
 -- Handler to close the export dialogs that a failed export left open
 on dismissExportSheets()
 	tell application "System Events"
@@ -276,7 +324,7 @@ on dismissExportSheets()
 			repeat 3 times
 				if not (exists sheet 1 of window 1) then exit repeat
 				try
-					click button "Cancel" of sheet 1 of window 1
+					click my sheetButton("Cancel")
 				end try
 				delay 0.5
 			end repeat
