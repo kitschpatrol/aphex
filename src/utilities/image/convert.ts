@@ -73,14 +73,13 @@ export async function resizePngToFit(
 }
 
 /**
- * Convert an image to a JPEG
+ * Convert an image to a JPEG with mozjpeg, at a quality from 0 to 1
  */
 export async function convertToJpeg(
 	sourceImagePath: string,
 	destinationDirectory: string,
-	quality: 'lossless' | number,
+	quality: number,
 	force = false,
-	engine: 'guetzli' | 'mozjpeg' | 'sips' = 'mozjpeg',
 ): Promise<string> {
 	const mime = lookupImageMimeType(sourceImagePath, ['bmp', 'jpeg', 'png', 'tiff', 'webp'])
 
@@ -92,69 +91,24 @@ export async function convertToJpeg(
 	if (!force && mime === 'jpeg') {
 		await fse.copy(sourceImagePath, destinationImagePath)
 	} else {
-		// Convert 0-1 quality to 0-100 range for JPEG tools
-		const jpegQuality = quality === 'lossless' ? 'lossless' : Math.round(quality * 100)
+		// Special case, only takes bmp...
+		const tgaTempDirectory = await fse.mkdtemp(
+			path.join(os.tmpdir(), `com.kitschpatrol.aphex.${getSlugFilename(sourceImagePath)}.mozjpeg.`),
+		)
+		const tgaImagePath = await convertToTga(sourceImagePath, tgaTempDirectory)
 
-		switch (engine) {
-			case 'guetzli': {
-				if (jpegQuality === 'lossless') {
-					throw new Error('Lossless JPEG conversion not supported with guetzli')
-				}
+		await execa('cjpeg', [
+			'-quality',
+			// Convert 0-1 quality to the 0-100 range cjpeg takes
+			Math.round(quality * 100).toString(),
+			'-optimize',
+			'-progressive',
+			'-outfile',
+			destinationImagePath,
+			tgaImagePath,
+		])
 
-				await execa('guetzli', [
-					'--quality',
-					jpegQuality.toString(),
-					sourceImagePath,
-					destinationImagePath,
-				])
-
-				break
-			}
-
-			case 'mozjpeg': {
-				// Special case, only takes bmp...
-				const tgaTempDirectory = await fse.mkdtemp(
-					path.join(
-						os.tmpdir(),
-						`com.kitschpatrol.aphex.${getSlugFilename(sourceImagePath)}.${engine}.`,
-					),
-				)
-				const tgaImagePath = await convertToTga(sourceImagePath, tgaTempDirectory)
-
-				await execa('cjpeg', [
-					...(jpegQuality === 'lossless' ? ['--lossless'] : ['-quality', jpegQuality.toString()]),
-					'-optimize',
-					'-progressive',
-					'-outfile',
-					destinationImagePath,
-					tgaImagePath,
-				])
-
-				await fse.rm(tgaTempDirectory, { recursive: true })
-				break
-			}
-
-			case 'sips': {
-				if (jpegQuality === 'lossless') {
-					throw new Error('Lossless JPEG conversion not supported with sips')
-				}
-
-				// TODO clean up temp (sips does not respect TMPDIR)
-				await execa('sips', [
-					'-s',
-					'format',
-					'jpeg',
-					'-s',
-					'formatOptions',
-					jpegQuality.toString(),
-					sourceImagePath,
-					'--out',
-					destinationImagePath,
-				])
-
-				break
-			}
-		}
+		await fse.rm(tgaTempDirectory, { recursive: true })
 	}
 
 	return destinationImagePath
@@ -564,13 +518,7 @@ export async function compressImage(
 		}
 
 		case 'jpeg': {
-			workingImagePath = await convertToJpeg(
-				sourceImagePath,
-				tempDirectory,
-				lossyQuality,
-				true,
-				'mozjpeg',
-			)
+			workingImagePath = await convertToJpeg(sourceImagePath, tempDirectory, lossyQuality, true)
 			break
 		}
 

@@ -74,7 +74,7 @@ npm install @kitschpatrol/aphex
 Full image processing functionality also requires a number of command-line tools available via [Homebrew](https://brew.sh):
 
 ```sh
-brew install libavif mozjpeg imagemagick webp dssim ffmpeg guetzli oxipng
+brew install libavif mozjpeg imagemagick webp dssim ffmpeg oxipng
 ```
 
 | Tool          | Used for                                                                  |
@@ -83,7 +83,6 @@ brew install libavif mozjpeg imagemagick webp dssim ffmpeg guetzli oxipng
 | `mozjpeg`     | JPEG encoding                                                             |
 | `webp`        | WebP encoding (lossy, lossless, and near-lossless)                        |
 | `oxipng`      | PNG optimization                                                          |
-| `guetzli`     | High-quality JPEG recompression (used when size budgets require)          |
 | `imagemagick` | General-purpose conversion, color profile handling, transparency checks   |
 | `ffmpeg`      | Media probing used by some conversion paths                               |
 | `dssim`       | Perceptual similarity metrics (only needed if `logSimilarity` is enabled) |
