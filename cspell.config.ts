@@ -6,6 +6,7 @@ export default cspellConfig({
 		'dlerror',
 		'dlopen',
 		'frontmost',
+		'libjpeg',
 		'NOCMD',
 		'RTLD',
 		'unpremultiplied',

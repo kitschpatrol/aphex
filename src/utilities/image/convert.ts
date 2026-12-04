@@ -91,13 +91,20 @@ export async function convertToJpeg(
 	if (!force && mime === 'jpeg') {
 		await fse.copy(sourceImagePath, destinationImagePath)
 	} else {
+		const cjpegPath = getMozjpegCjpegPath()
+		if (!(await fse.pathExists(cjpegPath))) {
+			throw new Error(
+				`JPEG encoding needs mozjpeg, which was not found at "${cjpegPath}". Install it with "brew install mozjpeg".`,
+			)
+		}
+
 		// Special case, only takes bmp...
 		const tgaTempDirectory = await fse.mkdtemp(
 			path.join(os.tmpdir(), `com.kitschpatrol.aphex.${getSlugFilename(sourceImagePath)}.mozjpeg.`),
 		)
 		const tgaImagePath = await convertToTga(sourceImagePath, tgaTempDirectory)
 
-		await execa('cjpeg', [
+		await execa(cjpegPath, [
 			'-quality',
 			// Convert 0-1 quality to the 0-100 range cjpeg takes
 			Math.round(quality * 100).toString(),
@@ -112,6 +119,14 @@ export async function convertToJpeg(
 	}
 
 	return destinationImagePath
+}
+
+/**
+ * Homebrew installs mozjpeg keg-only, so its `cjpeg` is not on the PATH. The
+ * `cjpeg` that is comes from libjpeg-turbo, which ImageMagick depends on.
+ */
+function getMozjpegCjpegPath(): string {
+	return path.join(process.env.HOMEBREW_PREFIX ?? '/opt/homebrew', 'opt/mozjpeg/bin/cjpeg')
 }
 
 /**
