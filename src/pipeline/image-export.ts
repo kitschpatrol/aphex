@@ -15,10 +15,7 @@ import { hasAlpha } from '../utilities/image/image'
 import { lookupImageMimeType } from '../utilities/image/mime'
 import { log } from '../utilities/log'
 import { exportViaAppleScript } from './engines/applescript'
-import {
-	exportViaAppleScriptGui,
-	getAppleScriptGuiOptionsForRender,
-} from './engines/applescript-gui'
+import { exportViaAppleScriptGui } from './engines/applescript-gui'
 import { exportViaFileSystem } from './engines/file-system'
 import { exportViaSwiftPhotoKit } from './engines/swift-photokit'
 import { assertValidSwiftRenderOptions, exportViaSwiftRender } from './engines/swift-render'
@@ -100,15 +97,7 @@ export type ExportApplePhotoOptions = {
 
 export type ExportApplePhotoResult = {
 	/**
-	 * Whether the file falls short of what the options asked for. That happens
-	 * when a render fails and the Photos.app GUI, which takes over, can't do the
-	 * same: it flattens transparency onto white, and has fewer choices of JPEG
-	 * quality and size. A sync exports such a photo again the next time.
-	 */
-	exportDegraded: boolean
-	/**
-	 * The engine that produced the file. Differs from the configured one if that
-	 * failed and another took over.
+	 * The engine the options picked for the photo, which produced the file.
 	 */
 	exportEngine: ExportEngine
 	exportOptions: ExportApplePhotoOptions
@@ -227,25 +216,18 @@ export async function exportApplePhotos(
 	options?: PartialDeep<ExportApplePhotoOptions>,
 ): Promise<ExportApplePhotoResult[]> {
 	const resolvedOptions = mergeDefaults(options, defaultExportApplePhotoOptions)
-	// A mistake in these would otherwise send every photo to the GUI fallback
+	// A mistake in these would otherwise only show up as failed renders, one
+	// photo at a time
 	assertValidSwiftRenderOptions(resolvedOptions.swiftRenderOptions)
 	const photoInfos = await resolveIdentifiers(identifiers)
 	const exportedPhotos: ExportApplePhotoResult[] = []
 
 	// TODO batch / album optimization...
 	for (const photoInfo of photoInfos) {
-		const {
-			degraded,
-			engine,
-			path: exportedPath,
-		} = await exportPhotoWithEngine(
-			photoInfo,
-			await getEngineForPhoto(photoInfo, resolvedOptions),
-			resolvedOptions,
-		)
+		const engine = await getEngineForPhoto(photoInfo, resolvedOptions)
+		const exportedPath = await exportPhotoWithEngine(photoInfo, engine, resolvedOptions)
 
 		const exportedPhoto: ExportApplePhotoResult = {
-			exportDegraded: degraded,
 			exportEngine: engine,
 			exportOptions: resolvedOptions,
 			path: exportedPath,
@@ -277,45 +259,41 @@ export async function exportApplePhotos(
 }
 
 /**
- * Returns the engine along with the path, since an engine can fall back to
- * another one, and whether that left the file short of what the options ask
- * for
+ * Export a photo through one engine.
+ *
+ * @returns The path of the exported file, in a new temporary directory.
+ * @throws {Error} If the engine fails. No other engine is tried instead.
  */
 async function exportPhotoWithEngine(
 	photoInfo: PhotoInfo,
 	engine: ExportEngine,
 	options: ExportApplePhotoOptions,
-): Promise<{ degraded: boolean; engine: ExportEngine; path: string }> {
+): Promise<string> {
 	switch (engine) {
 		case 'applescript': {
-			return { degraded: false, engine, path: await exportViaAppleScript(photoInfo.uuid) }
+			return exportViaAppleScript(photoInfo.uuid)
 		}
 
 		case 'file-system': {
-			return { degraded: false, engine, path: await exportViaFileSystem(photoInfo) }
+			return exportViaFileSystem(photoInfo)
 		}
 
 		case 'photos-gui': {
-			return {
-				degraded: false,
-				engine,
-				path: await exportViaPhotosGui(photoInfo, options.appleScriptGuiOptions),
-			}
+			return exportViaPhotosGui(photoInfo, options.appleScriptGuiOptions)
 		}
 
 		case 'swift-photokit': {
-			return { degraded: false, engine, path: await exportViaSwiftPhotoKit(photoInfo.uuid) }
+			return exportViaSwiftPhotoKit(photoInfo.uuid)
 		}
 
 		case 'swift-render': {
 			try {
-				return {
-					degraded: false,
-					engine,
-					path: await exportViaSwiftRender(photoInfo.uuid, options.swiftRenderOptions),
-				}
+				return await exportViaSwiftRender(photoInfo.uuid, options.swiftRenderOptions)
 			} catch (error) {
-				return exportViaPhotosGuiInsteadOfRender(photoInfo, options, error)
+				throw new Error(
+					`Rendering photo "${photoInfo.title ?? photoInfo.uuid}" failed: ${error instanceof Error ? error.message : String(error)}`,
+					{ cause: error },
+				)
 			}
 		}
 	}
@@ -339,47 +317,6 @@ async function exportViaPhotosGui(
 	// 	'preservedFileName',
 	// ])
 	return exportedPath
-}
-
-/**
- * Export a photo that failed to render through the Photos.app GUI instead.
- *
- * Rendering depends on private Photos APIs that a macOS update can break. The
- * export sheet drives the same renderer the slow way, so it is set up to match
- * the render options instead of `appleScriptGuiOptions`, which only supply the
- * settings that have no counterpart, like file naming.
- */
-async function exportViaPhotosGuiInsteadOfRender(
-	photoInfo: PhotoInfo,
-	options: ExportApplePhotoOptions,
-	renderError: unknown,
-): Promise<{ degraded: boolean; engine: ExportEngine; path: string }> {
-	const { exact, options: guiOptions } = getAppleScriptGuiOptionsForRender(
-		options.swiftRenderOptions,
-	)
-	const flattened =
-		rendersTransparency(options.swiftRenderOptions) && (await originalHasTransparency(photoInfo))
-
-	const shortfall = [
-		...(flattened ? ['its transparency is flattened onto white'] : []),
-		...(exact ? [] : ['the size or JPEG quality is only approximate']),
-	]
-	log.warn(
-		`Rendering photo "${photoInfo.title ?? photoInfo.uuid}" failed, falling back to the Photos.app GUI: ${renderError instanceof Error ? renderError.message : String(renderError)}${
-			shortfall.length === 0
-				? ''
-				: ` The GUI can't match the render options: ${shortfall.join(', and ')}. The photo will be exported again on the next sync.`
-		}`,
-	)
-
-	return {
-		degraded: shortfall.length > 0,
-		engine: 'photos-gui',
-		path: await exportViaPhotosGui(photoInfo, {
-			...options.appleScriptGuiOptions,
-			...guiOptions,
-		}),
-	}
 }
 
 type FileNameOptions = 'fileName' | 'title' | 'uuid'

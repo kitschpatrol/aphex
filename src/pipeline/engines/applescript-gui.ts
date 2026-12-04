@@ -1,7 +1,6 @@
 import type { PartialDeep } from 'type-fest'
 import { execa } from 'execa'
 import path from 'node:path'
-import type { ExportViaSwiftRenderOptions } from './swift-render'
 import { mergeDefaults } from '../../utilities/defaults'
 import { getTempDirectory } from '../../utilities/file'
 import { getPackageAssetsPath } from '../../utilities/paths'
@@ -74,88 +73,6 @@ const defaultExportViaAppleScriptGuiOptions: ExportViaAppleScriptGuiOptions = {
 	sequentialPrefix: '',
 	subfolderFormat: 'None',
 	tiffBitDepth: 8,
-}
-
-const GUI_COLOR_PROFILES = {
-	'adobe-rgb': 'AdobeRGB',
-	'display-p3': 'Display P3',
-	'most-compatible': 'Most Compatible',
-	original: 'Original',
-	srgb: 'sRGB',
-} as const
-
-const GUI_PHOTO_KINDS = { heic: 'HEIC', jpeg: 'JPEG', png: 'PNG', tiff: 'TIFF' } as const
-
-// The compression quality behind each choice in the "JPEG Quality" drop down
-const GUI_JPEG_QUALITIES = [
-	{ name: 'Low (smallest Size)', quality: 0.25 },
-	{ name: 'Medium', quality: 0.5 },
-	{ name: 'High', quality: 0.75 },
-	{ name: 'Maximum', quality: 1 },
-] as const
-
-/**
- * Work out the export sheet settings that come closest to a set of
- * `swift-render` options, for exporting through the GUI what couldn't be
- * rendered. The sheet drives the same renderer, so matching settings give the
- * same image.
- *
- * Transparency is not covered: the sheet always flattens it onto white,
- * whatever `preserveAlpha` and `background` say.
- *
- * @returns The settings, and whether they match the options exactly. They can't
- *   for a JPEG quality between the sheet's four levels, or for a width and a
- *   height limit that differ.
- */
-export function getAppleScriptGuiOptionsForRender(renderOptions: ExportViaSwiftRenderOptions): {
-	exact: boolean
-	options: Partial<ExportViaAppleScriptGuiOptions>
-} {
-	const { bitDepth, colorProfile, format, includeLocation, includeMetadata, quality } =
-		renderOptions
-	// The renderer works in whole pixels too
-	const maxWidth =
-		renderOptions.maxWidth === undefined ? undefined : Math.floor(renderOptions.maxWidth)
-	const maxHeight =
-		renderOptions.maxHeight === undefined ? undefined : Math.floor(renderOptions.maxHeight)
-
-	let exact = true
-	const options: Partial<ExportViaAppleScriptGuiOptions> = {
-		colorProfile: GUI_COLOR_PROFILES[colorProfile],
-		includeLocation,
-		includeMetadata,
-		photoKind: GUI_PHOTO_KINDS[format],
-		photoSize: 'Full Size',
-		tiffBitDepth: bitDepth,
-	}
-
-	if (format === 'jpeg') {
-		let closest: (typeof GUI_JPEG_QUALITIES)[number] = GUI_JPEG_QUALITIES[0]
-		for (const level of GUI_JPEG_QUALITIES) {
-			if (Math.abs(level.quality - quality) < Math.abs(closest.quality - quality)) {
-				closest = level
-			}
-		}
-
-		options.jpegQuality = closest.name
-		exact &&= closest.quality === quality
-	}
-
-	if (maxWidth !== undefined || maxHeight !== undefined) {
-		options.photoSize = 'Custom'
-		if (maxWidth === undefined || maxHeight === undefined) {
-			options.maxSizeType = maxWidth === undefined ? 'Height' : 'Width'
-			options.maxSizeValue = maxWidth ?? maxHeight
-		} else {
-			// The sheet takes one limit. Applying the smaller one to both sides
-			// keeps within both, but can come out smaller than the render would.
-			options.maxSizeType = 'Dimension'
-			options.maxSizeValue = Math.min(maxWidth, maxHeight)
-			exact &&= maxWidth === maxHeight
-		}
-	}
-
-	return { exact, options }
 }
 
 /**

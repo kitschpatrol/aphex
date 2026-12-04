@@ -43,7 +43,7 @@ export const defaultManageMetadataOptions: ManageMetadataOptions = {
 }
 
 /** How a photo was exported, as far as it is recorded in the exported file */
-type ExportRecord = Pick<ExportApplePhotoResult, 'exportDegraded' | 'exportEngine'>
+type ExportRecord = Pick<ExportApplePhotoResult, 'exportEngine'>
 
 export type ManageMetadataResult = {
 	photoInfo: PhotoInfo

@@ -151,13 +151,8 @@ export async function validateTags(
  */
 export type AphexMetadata = {
 	/**
-	 * Set when the file falls short of the options, see `ExportApplePhotoResult`.
-	 * Absent in files from older versions of Aphex.
-	 */
-	exportDegraded?: boolean
-	/**
-	 * The engine that produced the file, which is not always the one the options
-	 * name. Absent in files from older versions of Aphex.
+	 * The engine that produced the file. Absent in files from older versions of
+	 * Aphex.
 	 */
 	exportEngine?: ExportEngine
 	exportOptions: ExportOptions

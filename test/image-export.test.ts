@@ -16,7 +16,6 @@ describe('export via generic abstraction', () => {
 			const result = await exportApplePhoto(uuid, tempDirectory)
 			expect(Object.keys(result)).toMatchInlineSnapshot(`
 				[
-				  "exportDegraded",
 				  "exportEngine",
 				  "exportOptions",
 				  "path",

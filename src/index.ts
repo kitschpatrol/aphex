@@ -432,7 +432,6 @@ async function getFileIdentity(filePath: string): Promise<string | undefined> {
 
 function cleanExportResults(result: ExportApplePhotoResult): ExportResults['exportResult'] {
 	return {
-		exportDegraded: result.exportDegraded,
 		exportEngine: result.exportEngine,
 	}
 }

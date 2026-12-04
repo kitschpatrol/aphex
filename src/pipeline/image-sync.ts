@@ -46,9 +46,7 @@ export type SyncOptions = {
 	 * - `file-name`: the name the export would get has changed
 	 * - `photo-info`: the photo changed in the library, for example by an edit
 	 * - `export-options`, `process-options`, `metadata-options`: that group of
-	 *   options differs from the ones the export was made with. `export-options`
-	 *   also finds a difference if the export fell short of its options, because
-	 *   a render failed and the Photos.app GUI couldn't do the same.
+	 *   options differs from the ones the export was made with
 	 * - `exif-tags`: the synced tags differ between the original and the export
 	 */
 	diffStrategies: DiffStrategy[]
@@ -283,8 +281,6 @@ async function isDifferent(
 			case 'export-options': {
 				return (
 					matchPhotoTags === undefined ||
-					// Made by a fallback engine that couldn't do what the options ask for
-					matchPhotoTags.aphexMetadata?.exportDegraded === true ||
 					!deepEqual(
 						asStored(exportOptions.exportOptions),
 						matchPhotoTags.aphexMetadata?.exportOptions.exportOptions,
