@@ -83,8 +83,8 @@ brew install libavif mozjpeg imagemagick webp dssim ffmpeg oxipng
 | `mozjpeg`     | JPEG encoding, run from `$HOMEBREW_PREFIX/opt/mozjpeg` because Homebrew keeps it off the `PATH` |
 | `webp`        | WebP encoding (lossy, lossless, and near-lossless)                                              |
 | `oxipng`      | PNG optimization                                                                                |
-| `imagemagick` | General-purpose conversion, color profile handling, transparency checks                         |
-| `ffmpeg`      | Media probing used by some conversion paths                                                     |
+| `imagemagick` | Transparency checks, and resizing to fit `maxDimensionsPixels`                                  |
+| `ffmpeg`      | SSIM and PSNR similarity metrics (only needed if `logSimilarity` is enabled)                    |
 | `dssim`       | Perceptual similarity metrics (only needed if `logSimilarity` is enabled)                       |
 
 If you skip image processing (`processOptions: 'disabled'`) you can omit all of these but `imagemagick`, which is also used to check whether a photo has transparency when picking an export engine.
