@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschpatrol/chagent).
 
+## [0.3.0] - 2026-12-04
+
+### Changed
+
+- **Breaking:** Fail the export when `swift-render` fails and name the photo in the error. Select `photos-gui` explicitly to export through the Photos.app export sheet.
+
+### Removed
+
+- **Breaking:** Remove `exportDegraded` from TypeScript export results and newly written image metadata. Sync no longer re-exports a photo solely because an older export carries that flag.
+
+### Fixed
+
+- Use Homebrew's `mozjpeg` for JPEG compression. Aphex looks under `$HOMEBREW_PREFIX`, defaults to `/opt/homebrew`, and shows a `brew install mozjpeg` hint if the encoder is missing.
+
+### Documentation
+
+- Document how to recover from a render failure by choosing another export engine, such as `swift-photokit` to export the image stored in the library.
+- Remove `guetzli` from the Homebrew installation instructions. Explain that Homebrew keeps `mozjpeg` off `PATH`, ImageMagick checks transparency and resizes images, and `ffmpeg` is only needed for SSIM and PSNR metrics when `logSimilarity` is enabled.
+- Document `brewpub` as the tool used to publish the Homebrew formula.
+
+### Maintenance
+
+- Remove the unused `guetzli` and `sips` JPEG encoder paths and the unreachable lossless JPEG option.
+- Test that a failed render leaves the export directory empty, and cover JPEG encoding with Homebrew's `mozjpeg` and the error shown when it is missing.
+- Update pnpm to 12.26.0 and tsdown to 0.23.8, move `esbuild` build approval to pnpm workspace permissions, and remove the package release-age exceptions.
+- Update the GitHub Actions that sync repository metadata and open dependency update pull requests.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added
@@ -189,3 +216,4 @@ Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschp
 [0.1.5]: https://github.com/kitschpatrol/aphex/compare/v0.1.4...v0.1.5
 [0.1.6]: https://github.com/kitschpatrol/aphex/compare/v0.1.5...v0.1.6
 [0.2.0]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...v0.2.0
+[0.3.0]: https://github.com/kitschpatrol/aphex/compare/v0.2.0...v0.3.0
