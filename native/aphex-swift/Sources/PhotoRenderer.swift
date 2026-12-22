@@ -405,9 +405,10 @@ func composition(of controller: AnyObject) throws -> AnyObject {
 private func makeCompositionController(
   from input: PHContentEditingInput, using serializationUtility: AnyClass
 ) throws -> AnyObject {
-  typealias Signature = @convention(c) (
-    AnyObject, Selector, AnyObject, Bool, AutoreleasingUnsafeMutablePointer<NSError?>?
-  ) -> AnyObject?
+  typealias Signature =
+    @convention(c) (
+      AnyObject, Selector, AnyObject, Bool, AutoreleasingUnsafeMutablePointer<NSError?>?
+    ) -> AnyObject?
   let makeController = try PrivateAPI.implementation(
     "compositionControllerForContentEditingInput:asShot:error:", on: serializationUtility,
     as: Signature.self)
@@ -527,9 +528,10 @@ private func export(
   let exporter = try PrivateAPI.instantiate("PICompositionExporter")
 
   typealias CompletionBlock = @convention(block) (AnyObject?) -> Void
-  typealias ExportSignature = @convention(c) (
-    AnyObject, Selector, NSURL, AnyObject, AnyObject, CompletionBlock
-  ) -> Void
+  typealias ExportSignature =
+    @convention(c) (
+      AnyObject, Selector, NSURL, AnyObject, AnyObject, CompletionBlock
+    ) -> Void
   let exportImage = try PrivateAPI.implementation(
     "exportImageToURL:composition:options:completion:", on: exporter, as: ExportSignature.self)
 
@@ -538,9 +540,10 @@ private func export(
     _ = exporter
 
     // The response is an NUResponse, `result:` returns nil and sets the error on failure
-    typealias ResultSignature = @convention(c) (
-      AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>?
-    ) -> AnyObject?
+    typealias ResultSignature =
+      @convention(c) (
+        AnyObject, Selector, AutoreleasingUnsafeMutablePointer<NSError?>?
+      ) -> AnyObject?
 
     guard let response else {
       completion(.failure(RenderError.exportFailed("no response from the exporter")))
@@ -663,7 +666,8 @@ private struct LibraryMetadata: @unchecked Sendable {
   var gps: NSDictionary?
 
   init(asset: PHAsset, includeDescriptions: Bool) {
-    if let location = asset.location, let utilities = try? PrivateAPI.classNamed("PFSharingUtilities")
+    if let location = asset.location,
+      let utilities = try? PrivateAPI.classNamed("PFSharingUtilities")
     {
       typealias Signature = @convention(c) (AnyObject, Selector, CLLocation) -> AnyObject?
       if let makeGPS = try? PrivateAPI.implementation(

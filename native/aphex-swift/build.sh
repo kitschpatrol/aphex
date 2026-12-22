@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Extract version from package.json and generate Swift file
 VERSION=$(node -p "require('../../package.json').version")
-echo "let PACKAGE_VERSION = \"$VERSION\"" > Sources/Version.swift
+echo "let packageVersion = \"$VERSION\"" > Sources/Version.swift
 swift build --configuration release
 cp .build/release/aphex-swift aphex-swift
 # The hardened runtime and a secure timestamp are both required for notarization (see notarize.sh)

@@ -209,24 +209,22 @@ extension Array where Element == PHAsset {
 }
 
 // MARK: - Usage Example
-/*
- To use the old behavior (PHAsset.modificationDate), define USE_ASSET_MODIFICATION_DATE
- in your build settings:
- - In Xcode: Build Settings > Swift Compiler - Custom Flags > Other Swift Flags
- - Add: -D USE_ASSET_MODIFICATION_DATE
-
- Or define at the top of this file:
- #define USE_ASSET_MODIFICATION_DATE
-
- Single asset:
- let asset: PHAsset = // ... fetch your asset
- let codableAsset = try CodablePHAsset(from: asset)
- let jsonString = try codableAsset.toJSONString()
-
- Multiple assets:
- let assets: [PHAsset] = // ... fetch multiple assets
- let jsonString = try assets.toJSONString()
- */
+// To use the old behavior (PHAsset.modificationDate), define USE_ASSET_MODIFICATION_DATE
+// in your build settings:
+// - In Xcode: Build Settings > Swift Compiler - Custom Flags > Other Swift Flags
+// - Add: -D USE_ASSET_MODIFICATION_DATE
+//
+// Or define at the top of this file:
+// #define USE_ASSET_MODIFICATION_DATE
+//
+// Single asset:
+// let asset: PHAsset = // ... fetch your asset
+// let codableAsset = try CodablePHAsset(from: asset)
+// let jsonString = try codableAsset.toJSONString()
+//
+// Multiple assets:
+// let assets: [PHAsset] = // ... fetch multiple assets
+// let jsonString = try assets.toJSONString()
 
 // Via https://github.com/abentele/PhotosExporter
 // See MIT license: https://github.com/abentele/PhotosExporter/blob/master/LICENSE

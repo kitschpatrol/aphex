@@ -3,6 +3,7 @@
 	"version": "0.3.0",
 	"description": "Apple Photos Export. TypeScript library and CLI tool to export and process images and albums from your macOS Photos.app library.",
 	"keywords": [
+		"macos",
 		"apple",
 		"apple-photos",
 		"photokit",
@@ -46,8 +47,8 @@
 		"build:2-native": "cd native/aphex-swift && ./build.sh",
 		"build:3-publint": "publint",
 		"clean-deep": "shx rm -f pnpm-lock.yaml && git clean -fdX",
-		"fix": "pnpm build && ksc fix && mdat ./native/aphex-swift/readme.md",
-		"lint": "pnpm build && ksc lint && mdat check ./native/aphex-swift/readme.md",
+		"fix": "pnpm build && ksc fix && swift format -i -r native/aphex-swift/Sources && mdat ./native/aphex-swift/readme.md",
+		"lint": "pnpm build && ksc lint && swift format lint --strict -r native/aphex-swift/Sources && mdat check ./native/aphex-swift/readme.md",
 		"notarize": "./native/aphex-swift/notarize.sh",
 		"release": "bumpp --commit 'Release: %s' --all --execute 'chagent' && pnpm build && pnpm notarize && pnpm publish --otp $(op item get npm --otp) && brewpub --tap kitschpatrol/tap",
 		"test": "vitest run",

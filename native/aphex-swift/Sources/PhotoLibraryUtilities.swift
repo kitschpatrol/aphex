@@ -470,7 +470,7 @@ func exportPhotoAsset(
   var isDirectory: ObjCBool = false
   let destinationDirectory: URL
   let explicitFilename: String?
-  
+
   if FileManager.default.fileExists(atPath: destination.path, isDirectory: &isDirectory) {
     if isDirectory.boolValue {
       destinationDirectory = destination
@@ -526,7 +526,7 @@ func exportPhotoAsset(
 
   // Get asset resources
   let resources = PHAssetResource.assetResources(for: asset)
-  
+
   // If originals flag is set, copy the original file directly
   if originals {
     guard let originalResource = resources.first(where: { $0.type == .photo }) else {
@@ -534,27 +534,28 @@ func exportPhotoAsset(
         domain: "ExportError", code: 6,
         userInfo: [NSLocalizedDescriptionKey: "Could not find original resource for photo asset"])
     }
-    
+
     // Get the original file path
     guard let originalPath = originalResource.value(forKey: "privateFileURL") as? URL else {
       throw NSError(
         domain: "ExportError", code: 7,
-        userInfo: [NSLocalizedDescriptionKey: "Could not determine file path for original resource"])
+        userInfo: [NSLocalizedDescriptionKey: "Could not determine file path for original resource"]
+      )
     }
-    
+
     // Determine the final destination URL
     let finalDestination: URL
     if let filename = explicitFilename {
       finalDestination = destinationDirectory.appendingPathComponent(filename)
     } else {
       finalDestination = try generateFilename(
-        for: asset, 
-        in: destinationDirectory, 
+        for: asset,
+        in: destinationDirectory,
         uti: originalResource.uniformTypeIdentifier,
         avoiding: usedPaths
       )
     }
-    
+
     // Copy the original file directly
     try FileManager.default.copyItem(at: originalPath, to: finalDestination)
     return finalDestination
@@ -563,7 +564,9 @@ func exportPhotoAsset(
   // Default behavior: export edited version if available, otherwise original
   // Determine which resource will be exported and get its UTI
   let exportedUTI: String
-  if asset.hasAdjustments, let editedResource = resources.first(where: { $0.type == .fullSizePhoto }) {
+  if asset.hasAdjustments,
+    let editedResource = resources.first(where: { $0.type == .fullSizePhoto })
+  {
     // Edited version will be exported
     exportedUTI = editedResource.uniformTypeIdentifier
   } else if let originalResource = resources.first(where: { $0.type == .photo }) {
@@ -604,8 +607,8 @@ func exportPhotoAsset(
       // Generate filename based on asset title/filename and actual UTI
       do {
         finalDestination = try generateFilename(
-          for: asset, 
-          in: destinationDirectory, 
+          for: asset,
+          in: destinationDirectory,
           uti: exportedUTI,
           avoiding: usedPaths
         )
@@ -697,9 +700,9 @@ private func utiToFileExtension(_ uti: String) -> String {
     "com.microsoft.ico": "ico",
     "public.webp": "webp",
     "com.adobe.photoshop-image": "psd",
-    "com.adobe.raw-image": "dng"
+    "com.adobe.raw-image": "dng",
   ]
-  
+
   return utiMap[uti] ?? "jpeg"
 }
 

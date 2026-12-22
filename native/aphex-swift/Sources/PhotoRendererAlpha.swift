@@ -158,7 +158,8 @@ private func replaceSource(of controller: AnyObject, with url: URL) throws {
     "setSource:mediaType:", on: controller, as: SetSource.self)
 
   guard
-    let source = makeSource.function(helper, makeSource.selector, url as NSURL, "public.tiff", false)
+    let source = makeSource.function(
+      helper, makeSource.selector, url as NSURL, "public.tiff", false)
   else {
     throw RenderError.compositionFailed("could not use \(url.lastPathComponent) as a source image")
   }
