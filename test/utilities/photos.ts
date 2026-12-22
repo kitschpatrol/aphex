@@ -1,4 +1,5 @@
 import { isDate } from '@sindresorhus/is'
+import { execa } from 'execa'
 import fse from 'fs-extra'
 import path from 'node:path'
 import { aphexPhotoInfo } from '../../src/aphex-swift/cli-bridge'
@@ -99,4 +100,19 @@ export function keyTree(input: unknown): unknown {
 	}
 
 	return ''
+}
+
+/**
+ * Whether Photos.app is running, without launching it.
+ */
+export async function isPhotosRunning(): Promise<boolean> {
+	const { stdout } = await execa('osascript', ['-e', 'application "Photos" is running'])
+	return stdout.trim() === 'true'
+}
+
+/**
+ * Quits Photos.app.
+ */
+export async function quitPhotos(): Promise<void> {
+	await execa('osascript', ['-e', 'tell application "Photos" to quit'])
 }

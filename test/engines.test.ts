@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { aphexPhotoInfo } from '../src/aphex-swift/cli-bridge'
 import { exportViaAppleScript } from '../src/pipeline/engines/applescript'
 import { exportViaAppleScriptGui } from '../src/pipeline/engines/applescript-gui'
@@ -13,9 +13,22 @@ import {
 	getSamplePhotoPermutations,
 	getSamplePhotoUuid,
 	getSampleTransparentPhotoUuid,
+	isPhotosRunning,
+	quitPhotos,
 } from './utilities/photos'
 
 describe('export engines', () => {
+	// The AppleScript engine launches Photos and keeps it open for the next export
+	let photosWasRunning = true
+	beforeAll(async () => {
+		photosWasRunning = await isPhotosRunning()
+	})
+	afterAll(async () => {
+		if (!photosWasRunning) {
+			await quitPhotos()
+		}
+	})
+
 	it('exports via swift photokit', { timeout: 60_000 }, async () => {
 		const uuids = await getSamplePhotoPermutations()
 		const results: string[] = []
