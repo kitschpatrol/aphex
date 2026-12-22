@@ -2,8 +2,8 @@ import Foundation
 import ObjectiveC
 import Photos
 
-// Define this flag in your build settings or at the top of the file
-// #define USE_ASSET_MODIFICATION_DATE
+// Compile with the Swift flag `-D USE_ASSET_MODIFICATION_DATE` to date assets by
+// PHAsset.modificationDate instead of their files' modification dates
 
 /// Represents comprehensive resource information from PHAssetResource
 struct ResourceInfo: Codable {
@@ -209,14 +209,6 @@ extension Array where Element == PHAsset {
 }
 
 // MARK: - Usage Example
-// To use the old behavior (PHAsset.modificationDate), define USE_ASSET_MODIFICATION_DATE
-// in your build settings:
-// - In Xcode: Build Settings > Swift Compiler - Custom Flags > Other Swift Flags
-// - Add: -D USE_ASSET_MODIFICATION_DATE
-//
-// Or define at the top of this file:
-// #define USE_ASSET_MODIFICATION_DATE
-//
 // Single asset:
 // let asset: PHAsset = // ... fetch your asset
 // let codableAsset = try CodablePHAsset(from: asset)
@@ -229,13 +221,11 @@ extension Array where Element == PHAsset {
 // Via https://github.com/abentele/PhotosExporter
 // See MIT license: https://github.com/abentele/PhotosExporter/blob/master/LICENSE
 func getStringProperty(object: AnyObject, propertyName: String) -> String {
-  //let description: String = String(describing: [object.debugDescription])
   let description = object.debugDescription!
   let properties = String(
     description[
       description.index(description.firstIndex(of: "{")!, offsetBy: 1)..<description.lastIndex(
         of: "}")!])
-  // print("properties: \(properties)")
 
   let splittedProperties = properties.split(separator: "\n")
 

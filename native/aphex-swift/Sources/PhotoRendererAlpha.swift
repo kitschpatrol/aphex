@@ -171,8 +171,7 @@ private func replaceSource(of controller: AnyObject, with url: URL) throws {
 // MARK: - Pixels
 
 /// Core Image without color management, so that pixel values pass through exactly as stored.
-/// `CIContext` is documented as thread safe, it just isn't marked as such for Swift.
-nonisolated(unsafe) private let rawContext = CIContext(options: [
+private let rawContext = CIContext(options: [
   .workingColorSpace: NSNull(),
   .outputColorSpace: NSNull(),
   .workingFormat: CIFormat.RGBAf,
