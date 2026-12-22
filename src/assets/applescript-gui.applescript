@@ -14,6 +14,8 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 
 	-- Whether this run has opened the export dialogs, which it then has to close again if it fails
 	set openedExportSheet to false
+	-- What the run is doing, so that a failure can say where it happened
+	set currentStep to "resetting the selection and view"
 
 	try
 		tell application "Photos"
@@ -31,7 +33,20 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 					if exists sheet 1 of window 1 then
 						error "Photos already has a dialog open. Close it and try again."
 					end if
-					click my libraryMenuItem()
+					-- A freshly launched Photos rebuilds its menus, which can take the item away between finding it and clicking it
+					set waitDeadline to (current date) + (my stepTimeoutSeconds)
+					repeat
+						set clicked to false
+						try
+							click my libraryMenuItem()
+							set clicked to true
+						on error clickError
+							set lastClickError to clickError
+						end try
+						if clicked then exit repeat
+						my failIfPastDeadline(waitDeadline, "a View > Library menu item that stays put (" & lastClickError & ")")
+						delay 0.25
+					end repeat
 					delay 0.1
 					click menu item "Deselect All" of menu 1 of menu bar item "Edit" of menu bar 1
 				end tell
@@ -40,19 +55,27 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 			-- Select photo or album for export by UUID
 			-- Photos 12 (macOS 27) leaves Deselect All disabled here, so a UUID that isn't found would
 			-- leave the previous selection in place to be exported instead. Count what was found.
+			set currentStep to "finding UUID " & uuid
 			set foundCount to 0
+			set lookupError to ""
 			try
 				spotlight media item id (uuid)
 				set foundCount to 1
-			on error
+			on error photoError number photoErrorNumber
+				set lookupError to "as a photo: " & photoError & " (" & photoErrorNumber & ")"
 				try
 					spotlight album id (uuid)
 					set foundCount to count of media items of album id (uuid)
+				on error albumError number albumErrorNumber
+					set lookupError to lookupError & "; as an album: " & albumError & " (" & albumErrorNumber & ")"
 				end try
 			end try
 
-			if foundCount is 0 or (count of selection) is 0 then
-				error "No photo or album found with UUID " & uuid & ", or the album is empty."
+			if foundCount is 0 then
+				error "No photo or album found with UUID " & uuid & ", or the album is empty. Lookup " & lookupError
+			end if
+			if (count of selection) is 0 then
+				error "Photos showed UUID " & uuid & " but left nothing selected to export."
 			end if
 		end tell
 
@@ -63,6 +86,7 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 			tell process "Photos"
 
 				-- Export command
+				set currentStep to "opening File > Export"
 				set openedExportSheet to true
 				click menu item 1 of menu "Export" of menu item "Export" of menu "File" of menu bar item "File" of menu bar 1
 
@@ -73,6 +97,7 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 				end repeat
 
 				-- Set export preferences
+				set currentStep to "setting the Photos options of the export dialog"
 				tell sheet 1 of window 1
 					tell group "Photos"
 
@@ -149,6 +174,7 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 
 					end tell
 
+					set currentStep to "setting the Info options of the export dialog"
 					tell group "Info"
 						tell checkbox "Title, Keywords, and Caption"
 							if (value as boolean) is not (includeMetadata as boolean) then
@@ -162,6 +188,7 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 						end tell
 					end tell
 
+					set currentStep to "setting the File Naming options of the export dialog"
 					tell group "File Naming"
 						tell pop up button "File Name:"
 							if value is not fileName then
@@ -189,12 +216,14 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 						end tell
 					end tell
 
+					set currentStep to "clicking Export in the export dialog"
 					delay 0.5
 					click button "Export"
 
 				end tell
 
 				-- Set export location
+				set currentStep to "choosing the folder in the export folder dialog"
 				set waitDeadline to (current date) + (my stepTimeoutSeconds)
 				repeat until exists sheet 1 of window 1
 					my failIfPastDeadline(waitDeadline, "the export folder dialog")
@@ -223,11 +252,12 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 					delay 0.1
 				end repeat
 
-				-- Getting stuck here...
+				set currentStep to "clicking Export in the export folder dialog"
 				delay 1
 				click my sheetButton("Export")
 
 				-- Wait for the export to finish, but allow a few second for the progress indicator to appear
+				set currentStep to "waiting for the export to finish"
 				set startTime to (current date)
 				repeat until (not (exists progress indicator 1 of group 2 of toolbar 1 of window 1)) and ((current date) - startTime) > 2
 					delay 0.25
@@ -245,7 +275,7 @@ on run { uuid, exportDirectory, photoKind, jpegQuality, tiffBitDepth, colorProfi
 				quitPhotos()
 			end if
 		end try
-		error errorMessage number errorNumber
+		error "Failed while " & currentStep & ": " & errorMessage number errorNumber
 	end try
 
 	-- Clean up
