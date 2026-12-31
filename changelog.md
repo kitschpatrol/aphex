@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschpatrol/chagent).
 
+## [0.3.2] - 2026-12-31
+
+### Fixed
+
+- Let Node.js exit while an `aphex-swift` interactive session is idle, without requiring a call to `interactiveSessionStop()`. Keep Node.js running while commands are in progress.
+- Clear the one-second kill timer when `aphex-swift` closes so `interactiveSessionStop()` no longer delays Node.js exit.
+
+### Documentation
+
+- Correct the README link about missing macOS photo library permission prompts in the VS Code terminal.
+- Clarify in the `interactiveSessionStart()` API documentation that idle sessions end when Node.js exits.
+
+### Maintenance
+
+- Add a regression test that verifies Node.js finishes queued photo lookups and exits without explicitly stopping the interactive session.
+
 ## [0.3.1] - 2026-12-31
 
 ### Changed
@@ -245,3 +261,4 @@ Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschp
 [0.2.0]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...v0.2.0
 [0.3.0]: https://github.com/kitschpatrol/aphex/compare/v0.2.0...v0.3.0
 [0.3.1]: https://github.com/kitschpatrol/aphex/compare/v0.3.0...v0.3.1
+[0.3.2]: https://github.com/kitschpatrol/aphex/compare/v0.3.1...v0.3.2
