@@ -19,7 +19,7 @@ export function getDirname(meta: ImportMeta): string {
  */
 export function getPackageBasePath(meta: ImportMeta): string {
 	const dirname = getDirname(meta)
-	return path.basename(dirname) === 'dist' ? path.join(dirname) : path.join('.')
+	return path.join(path.basename(dirname) === 'dist' ? dirname : '.')
 }
 
 /**
@@ -27,9 +27,7 @@ export function getPackageBasePath(meta: ImportMeta): string {
  */
 export function getPackageAssetsPath(meta: ImportMeta): string {
 	const dirname = getDirname(meta)
-	return path.basename(dirname) === 'dist'
-		? path.join(dirname, 'assets')
-		: path.join('src', 'assets')
+	return path.join(path.basename(dirname) === 'dist' ? dirname : 'src', 'assets')
 }
 
 /**
@@ -48,5 +46,5 @@ export function getPackageWorkersPath(meta: ImportMeta): string {
  */
 export function getPackageBinPath(meta: ImportMeta): string {
 	const dirname = getDirname(meta)
-	return path.basename(dirname) === 'dist' ? path.join(dirname) : path.join('dist')
+	return path.join(path.basename(dirname) === 'dist' ? dirname : 'dist')
 }

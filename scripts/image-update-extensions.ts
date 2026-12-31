@@ -20,16 +20,16 @@ import { lookupImageMimeType } from '../src/utilities/image/mime'
  *
  *   This function performs the following steps:
  *
- *   1. Uses the `globby` library to find image paths and text file paths based on
- *        the provided glob patterns.
- *   2. Filters the image paths to include only those with a valid MIME type and maps
- *        them to new paths.
- *   3. Creates an array of regular expressions to match the image paths in the text
- *        files.
- *   4. Reads each text file and replaces occurrences of the old image paths with the
- *        new paths.
- *   5. Writes the updated content back to the text files if any replacements were
- *        made.
+ *   1. Uses the `globby` library to find image paths and text file paths based
+ *      on the provided glob patterns.
+ *   2. Filters the image paths to include only those with a valid MIME type and
+ *      maps them to new paths.
+ *   3. Creates an array of regular expressions to match the image paths in the
+ *      text files.
+ *   4. Reads each text file and replaces occurrences of the old image paths
+ *      with the new paths.
+ *   5. Writes the updated content back to the text files if any replacements
+ *      were made.
  *   6. Returns an array of file paths that were updated.
  */
 async function updateImageExtensions(imageGlobs: string[], fileGlobs: string[]): Promise<string[]> {
@@ -50,7 +50,7 @@ async function updateImageExtensions(imageGlobs: string[], fileGlobs: string[]):
 
 	for (const textFilePath of textFilePaths) {
 		const originalText = await fs.readFile(textFilePath, 'utf8')
-		let text: string = originalText
+		let text = originalText
 
 		for (const imageRegex of imagePathRegexArray) {
 			text = text.replace(imageRegex, (match) => {

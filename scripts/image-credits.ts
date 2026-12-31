@@ -12,7 +12,8 @@
  *
  * 1. Load the list of photos with their metadata from the specified album
  * 2. Write the filename metadata to the original files
- * 3. Interactively edit credit and creator metadata with MetaImage.app, if needed
+ * 3. Interactively edit credit and creator metadata with MetaImage.app, if
+ *    needed
  * 4. Sync metadata from original files to edited versions
  */
 

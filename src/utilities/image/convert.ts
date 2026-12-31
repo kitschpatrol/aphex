@@ -107,7 +107,7 @@ export async function convertToJpeg(
 		await execa(cjpegPath, [
 			'-quality',
 			// Convert 0-1 quality to the 0-100 range cjpeg takes
-			Math.round(quality * 100).toString(),
+			String(Math.round(quality * 100)),
 			'-optimize',
 			'-progressive',
 			'-outfile',
@@ -228,9 +228,7 @@ export async function convertToPng(
 	if (!force && mime === 'png' && !needsResize) {
 		await fse.copyFile(sourceImagePath, destinationImagePath)
 	} else {
-		const resizeArgs = needsResize
-			? ['--resampleHeightWidth', height.toString(), width.toString()]
-			: []
+		const resizeArgs = needsResize ? ['--resampleHeightWidth', String(height), String(width)] : []
 
 		// TODO webp issues?
 		// TODO clean up temp (sips does not respect TMPDIR)
@@ -321,8 +319,8 @@ export async function convertToAvif(
 			quality === 'lossless'
 				? ['--lossless']
 				: typeof quality === 'number'
-					? ['-q', Math.round(quality * 63).toString()] // Convert 0-1 quality to 0-63 range for AVIF
-					: ['-qcolor', quality.color.toString(), '--qalpha', quality.alpha.toString()]
+					? ['-q', String(Math.round(quality * 63))] // Convert 0-1 quality to 0-63 range for AVIF
+					: ['-qcolor', String(quality.color), '--qalpha', String(quality.alpha)]
 
 		// Extra profile shenanigans since we can't change it after the fact
 		const profile = await getColorProfile(sourceImagePath)
