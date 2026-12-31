@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschpatrol/chagent).
 
+## [0.3.1] - 2026-12-31
+
+### Changed
+
+- Report which step failed during `photos-gui` exports. Include the underlying photo and album lookup errors and distinguish a failed UUID lookup from a match that Photos.app left unselected.
+
+### Fixed
+
+- Retry clicking View > Library in `photos-gui` when Photos.app rebuilds its menus during launch.
+- Look up photos directly by UUID in the `applescript` engine to avoid scanning the entire library for each export.
+
+### Documentation
+
+- Generate command, argument, and option tables from CLI help in the `aphex-swift` README, including a usage section for `aphex interactive`.
+- Clarify how to compile with `-D USE_ASSET_MODIFICATION_DATE` to use `PHAsset.modificationDate` in place of file modification dates.
+
+### Maintenance
+
+- Import `processImage` directly from the package entry in the image worker and remove `importx` and the `PISCINA_WORKER_META_URL` workaround. Use `tsx` to load TypeScript in worker threads during tests.
+- Quit Photos.app after the export engine tests only if it was closed when the suite started.
+- Run `swift format` in `pnpm fix`, enforce strict Swift formatting in `pnpm lint`, and clear warnings in `aphex-swift`.
+- Update the runtime dependencies `exiftool-vendored`, `fast-equals`, `image-size`, `lognow`, and `piscina`.
+- Update development tools including `tsdown`, `tsx`, `globby`, `chagent`, `mdat-plugin-cli-help`, and the shared configuration. Remove the unused `pretty-bytes` and `pretty-ms` dependencies.
+- Update pnpm to 12.31.0 to fix skill directory creation in CI and move the ESLint 10 exception for `eslint-plugin-jsx-a11y` to a peer dependency override.
+- Use `git merge-base --is-ancestor` to verify that release tags point to commits on the default branch and update `github-action-release-changelog` to 3.0.1.
+- Add `macos` to the npm package keywords.
+
 ## [0.3.0] - 2026-12-04
 
 ### Changed
@@ -217,3 +244,4 @@ Entries are drafted with LLM assistance via [Chagent](https://github.com/kitschp
 [0.1.6]: https://github.com/kitschpatrol/aphex/compare/v0.1.5...v0.1.6
 [0.2.0]: https://github.com/kitschpatrol/aphex/compare/v0.1.6...v0.2.0
 [0.3.0]: https://github.com/kitschpatrol/aphex/compare/v0.2.0...v0.3.0
+[0.3.1]: https://github.com/kitschpatrol/aphex/compare/v0.3.0...v0.3.1
