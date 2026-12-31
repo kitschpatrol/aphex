@@ -44,8 +44,8 @@ export async function exportViaAppleScript(
 	// AppleScript to export photo using Photos app dictionary
 	const appleScript = `
     tell application "Photos"
-      -- Find the media item by UUID
-      set targetPhoto to (first media item whose id is "${escapedUuid}")
+      -- Get the media item directly, a "whose" filter goes through the whole library
+      set targetPhoto to media item id "${escapedUuid}"
 
       -- Export the photo to temp directory
       export {targetPhoto} to POSIX file "${escapedDirectory}" ${exportFlag}
