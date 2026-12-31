@@ -132,13 +132,6 @@ export async function processPhotos(
 			log.debug(`Using ${threads} threads for processing`)
 
 			const piscina = new Piscina({
-				env: {
-					...process.env,
-					// We have to pass the import context manually for the
-					// getDirname calls inside image process
-					// eslint-disable-next-line ts/naming-convention
-					PISCINA_WORKER_META_URL: import.meta.url,
-				},
 				filename: new URL(
 					path.join(getPackageWorkersPath(import.meta), 'process-image-worker.js'),
 					'file://',

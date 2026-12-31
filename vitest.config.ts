@@ -15,6 +15,8 @@ export default defineConfig({
 				statements: 80,
 			},
 		},
+		// Worker threads inherit this, so they can load the TypeScript sources
+		execArgv: ['--import', 'tsx'],
 		isolate: false,
 		maxWorkers: 1,
 		pool: 'forks',

@@ -1,7 +1,4 @@
-/* eslint-disable ts/no-unsafe-member-access */
-/* eslint-disable ts/no-unsafe-call */
-/* eslint-disable ts/no-unsafe-return */
-/* eslint-disable ts/no-unsafe-assignment */
+import { processImage } from '../index.js'
 
 /**
  * Worker function for processing images in a separate thread
@@ -25,11 +22,6 @@
  *   Processing result with input/output info and report
  */
 export default async function worker({ destinationDirectory, options, sourceImagePath, verbose }) {
-	// Weird workaround after issues with ESM imports in worker threads and more recent versions of Node / TSX / Piscina / etc?
-	// ts-node didn't work
-	const importx = await import('importx')
-	const { processImage } = await importx.import('../index', import.meta.url)
-
 	if (verbose) {
 		console.log(`Processing image on worker thread:\n${sourceImagePath}`)
 	}
