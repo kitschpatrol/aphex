@@ -115,7 +115,7 @@ npm install --global @kitschpatrol/aphex
 
 In most cases, the application invoking aphex should request permission to access your Photos.app library on first use.
 
-In certain situations, like executing commands in a VS Code terminal, can [fail to prompt for permission](https://errorism.dev/issues/microsoft-vscode-vscode-terminal-doesnt-allowrequest-permissions-to-access-media-devices). You can work around this through some _highly inadvisable_ direct manipulation of the [permissions database](https://web.archive.org/web/https://www.rainforestqa.com/blog/macos-tcc-db-deep-dive):
+In certain situations, like executing commands in a VS Code terminal, macOS can [fail to prompt for permission](https://github.com/microsoft/vscode/issues/307364). You can work around this through some _highly inadvisable_ direct manipulation of the [permissions database](https://web.archive.org/web/https://www.rainforestqa.com/blog/macos-tcc-db-deep-dive):
 
 For example, to grant photo library permission to VS Code:
 
