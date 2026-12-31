@@ -18,6 +18,9 @@ type QueuedCommand = {
 
 type PendingRequest = QueuedCommand & { buffer: string }
 
+// The types of a process's streams leave these out, and in Bun stdin lacks them
+type ProcessHandle = Partial<Pick<ChildProcess, 'ref' | 'unref'>>
+
 // Characters that mean nothing to a shell. Anything else could be expanded or cut
 // short when the interactive session splits a command line back into arguments:
 // a `$`, a `~`, a `*`, or a `#`, which starts a comment.
@@ -36,6 +39,9 @@ let commandQueue: QueuedCommand[] = []
 // Sessions that were asked to stop, as opposed to ending on their own
 const stoppedProcesses = new WeakSet<ChildProcess>()
 
+// Sessions that keep Node.js running, because a command is under way
+const busyProcesses = new WeakSet<ChildProcess>()
+
 /**
  * Start an interactive session with aphex-swift. Commands will be sent to this
  * persistent process instead of spawning new ones.
@@ -43,6 +49,8 @@ const stoppedProcesses = new WeakSet<ChildProcess>()
  * If the process ends on its own after it has answered a command, or to get rid
  * of a render that timed out, another one takes its place and carries on with
  * the commands that were waiting.
+ *
+ * An idle session doesn't keep Node.js running, and ends when Node.js exits.
  *
  * @throws {Error} If the session is already active or fails to start
  */
@@ -65,6 +73,7 @@ function spawnInteractiveProcess(): void {
 		stdio: ['pipe', 'pipe', 'pipe'],
 	})
 	interactiveProcess = child
+	unrefProcess(child)
 
 	// Whether this process ever answered a command, as a sign that it worked
 	let hasResponded = false
@@ -154,6 +163,32 @@ function spawnInteractiveProcess(): void {
 }
 
 /**
+ * Get the parts of a process that can each keep Node.js running.
+ */
+function getProcessHandles(child: ChildProcess): ProcessHandle[] {
+	return [child, child.stdin, child.stdout, child.stderr] as ProcessHandle[]
+}
+
+function refProcess(child: ChildProcess): void {
+	// Bun counts repeated calls, so each `ref` needs exactly one `unref`
+	if (busyProcesses.has(child)) {
+		return
+	}
+
+	busyProcesses.add(child)
+	for (const handle of getProcessHandles(child)) {
+		handle.ref?.()
+	}
+}
+
+function unrefProcess(child: ChildProcess): void {
+	busyProcesses.delete(child)
+	for (const handle of getProcessHandles(child)) {
+		handle.unref?.()
+	}
+}
+
+/**
  * Stop the interactive session if one is active.
  */
 export async function interactiveSessionStop(): Promise<void> {
@@ -170,15 +205,16 @@ export async function interactiveSessionStop(): Promise<void> {
 
 	// Wait for process to exit
 	await new Promise<void>((resolve) => {
-		processToStop.on('close', () => {
-			resolve()
-		})
-
 		// Force kill after timeout
-		setTimeout(() => {
+		const killTimeout = setTimeout(() => {
 			processToStop.kill('SIGKILL')
 			resolve()
 		}, 1000)
+
+		processToStop.on('close', () => {
+			clearTimeout(killTimeout)
+			resolve()
+		})
 	})
 
 	interactiveProcess = undefined
@@ -197,15 +233,17 @@ export function isInteractiveSessionActive(): boolean {
 }
 
 function processNextCommand(): void {
-	if (
-		currentRequest !== undefined ||
-		interactiveProcess === undefined ||
-		commandQueue.length === 0
-	) {
+	if (currentRequest !== undefined || interactiveProcess === undefined) {
 		return
 	}
 
-	const next = commandQueue.shift()!
+	const next = commandQueue.shift()
+	if (next === undefined) {
+		unrefProcess(interactiveProcess)
+		return
+	}
+
+	refProcess(interactiveProcess)
 	currentRequest = { ...next, buffer: '' }
 	interactiveProcess.stdin?.write(next.command + '\n')
 }

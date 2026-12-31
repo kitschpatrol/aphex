@@ -164,6 +164,21 @@ describe('aphex-swift-bridge interactive session', () => {
 		},
 	)
 
+	it('lets the process exit without stopping the session', { timeout: 60_000 }, async () => {
+		const script = `
+			import { aphexPhotoInfo, interactiveSessionStart } from './src/aphex-swift/cli-bridge'
+			await interactiveSessionStart()
+			await Promise.all([aphexPhotoInfo('/Favorites'), aphexPhotoInfo('/Favorites')])
+			console.log('replied')
+		`
+		const { stdout } = await execa(
+			'node',
+			['--import', 'tsx', '--input-type=module', '--eval', script],
+			{ timeout: 30_000 },
+		)
+		expect(stdout).toBe('replied')
+	})
+
 	it('keeps exiftool working once the session has stopped', { timeout: 60_000 }, async () => {
 		const file = './test/assets/images/test-srgb-jpg.jpg'
 		expect(await getColorProfile(file)).toBe('sRGB IEC61966-2.1')
